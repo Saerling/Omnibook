@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,9 +26,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -369,6 +371,7 @@ private fun AccountCard(state: AppState, onConnect: () -> Unit, onLogout: () -> 
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NetworkRow(
     n: Network,
@@ -396,26 +399,24 @@ private fun NetworkRow(
         Slider(
             value = weight.toFloat(),
             onValueChange = { onDrag(it.roundToInt()) },
-            onValueChangeFinished = onDrop,
-            valueRange = 0f..100f,
-            steps = 49,
-            enabled = on,
-            colors = SliderDefaults.colors(
-                thumbColor = Nord.Snow,
-                activeTrackColor = Nord.Frost,
-                inactiveTrackColor = Nord.Raised,
-                activeTickColor = Color.Transparent,
-                inactiveTickColor = Color.Transparent,
-                disabledThumbColor = Nord.Dim,
-                disabledActiveTrackColor = Nord.Slate,
-                disabledInactiveTrackColor = Nord.Raised,
-                disabledActiveTickColor = Color.Transparent,
-                disabledInactiveTickColor = Color.Transparent,
-            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(end = 6.dp)
                 .semantics { contentDescription = "Peso de ${n.label} en la mezcla" },
+            enabled = on,
+            onValueChangeFinished = onDrop,
+            steps = 49,
+            thumb = {
+                Box(Modifier.size(22.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(if (on) Nord.Snow else Nord.Dim))
+            },
+            track = { st ->
+                val span = st.valueRange.endInclusive - st.valueRange.start
+                val frac = if (span > 0f) ((st.value - st.valueRange.start) / span).coerceIn(0f, 1f) else 0f
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Nord.Raised)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(if (on) Nord.Frost else Nord.Slate))
+                }
+            },
+            valueRange = 0f..100f,
         )
     }
 }

@@ -61,7 +61,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -125,7 +127,11 @@ fun ComposeScreen(
     onSeeFeed: () -> Unit,
 ) {
     val visible = state.visible()
-    var text by rememberSaveable { mutableStateOf(initialText) }
+    // El cursor arranca al final (importa cuando el texto llega desde «Compartir»).
+    var draft by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(initialText, TextRange(initialText.length)))
+    }
+    val text = draft.text
     var images by rememberSaveable { mutableStateOf(listOf<String>()) }
     var targets by rememberSaveable {
         mutableStateOf(
@@ -266,10 +272,10 @@ fun ComposeScreen(
                             maxLines = 1,
                         )
                         BasicTextField(
-                            value = text,
+                            value = draft,
                             onValueChange = {
-                                text = it
-                                result = null
+                                if (it.text != draft.text) result = null
+                                draft = it
                             },
                             textStyle = Ty.body.copy(color = Nord.Snow, fontSize = 16.sp, lineHeight = 24.sp),
                             cursorBrush = SolidColor(Nord.Frost),

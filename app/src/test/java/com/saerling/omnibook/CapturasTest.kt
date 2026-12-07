@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.saerling.omnibook.ui.AppContent
 import com.saerling.omnibook.ui.DemoState
@@ -34,7 +36,7 @@ class CapturasTest {
 
     private val state = DemoState.build()
 
-    private fun capturar(nombre: String, contenido: @Composable () -> Unit) {
+    private fun capturar(nombre: String, accion: (() -> Unit)? = null, contenido: @Composable () -> Unit) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             OmnibookTheme {
@@ -43,6 +45,10 @@ class CapturasTest {
         }
         // Se dejan correr las animaciones de entrada antes de tomar la foto.
         repeat(12) { rule.mainClock.advanceTimeBy(250) }
+        if (accion != null) {
+            accion()
+            repeat(8) { rule.mainClock.advanceTimeBy(250) }
+        }
         rule.onRoot().captureRoboImage("build/capturas/$nombre.png")
     }
 
@@ -65,6 +71,15 @@ class CapturasTest {
     }
 
     @Test fun mezcla() = capturar("07-mezcla") { AppContent(state, NoActions, startOverlay = Overlay.Mix) }
+
+    /** Pantalla muy alta para ver Mezcla completa de una vez. */
+    @Test
+    @Config(qualifiers = "w411dp-h2300dp-xxhdpi")
+    fun mezclaCompleta() = capturar("07b-mezcla-completa") { AppContent(state, NoActions, startOverlay = Overlay.Mix) }
+
+    @Test fun conectarBluesky() = capturar("09-conectar-bluesky", { rule.onNodeWithText("Conectar Bluesky").performClick() }) {
+        AppContent(state, NoActions, startOverlay = Overlay.Mix)
+    }
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
