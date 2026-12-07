@@ -1,0 +1,150 @@
+package com.saerling.omnibook.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+
+private val Context.ajustes by preferencesDataStore(name = "ajustes")
+private val Context.sesion by preferencesDataStore(name = "sesion")
+
+/** Guarda la mezcla, los filtros y lo que el usuario abre (para el orden «lo que más abres»). */
+class SettingsStore(private val context: Context) {
+    val flow: Flow<MixSettings> = context.ajustes.data.map { decode(it) }
+
+    suspend fun update(f: (MixSettings) -> MixSettings) {
+        context.ajustes.edit { p -> encode(f(decode(p)), p) }
+    }
+
+    private fun decode(p: Preferences): MixSettings {
+        val d = MixSettings()
+        val off = p[OFF] ?: emptySet()
+        return MixSettings(
+            weights = Network.entries.associateWith { p[intPreferencesKey("w_${it.mono}")] ?: it.defaultWeight },
+            enabled = Network.entries.filter { it.mono !in off }.toSet(),
+            order = p[ORDER]?.let { o -> FeedOrder.entries.firstOrNull { it.name == o } } ?: d.order,
+            dedupe = p[DEDUPE] ?: d.dedupe,
+            hideReposts = p[HIDE_REPOSTS] ?: d.hideReposts,
+            blurSensitive = p[BLUR] ?: d.blurSensitive,
+            hideSponsored = p[HIDE_ADS] ?: d.hideSponsored,
+            demoMode = p[DEMO] ?: d.demoMode,
+            customFeeds = p[FEEDS]?.let { readFeeds(it) } ?: d.customFeeds,
+            recents = p[RECENTS]?.let { readList(it) } ?: d.recents,
+            hiddenColumns = p[HIDDEN]?.mapNotNull { Network.fromMono(it) }?.toSet() ?: d.hiddenColumns,
+            saved = p[SAVED] ?: emptySet(),
+            affinity = p[AFFINITY]?.let { readMap(it) } ?: emptyMap(),
+        )
+    }
+
+    private fun encode(s: MixSettings, p: MutablePreferences) {
+        Network.entries.forEach { p[intPreferencesKey("w_${it.mono}")] = s.weights[it] ?: it.defaultWeight }
+        p[OFF] = Network.entries.filter { it !in s.enabled }.map { it.mono }.toSet()
+        p[ORDER] = s.order.name
+        p[DEDUPE] = s.dedupe
+        p[HIDE_REPOSTS] = s.hideReposts
+        p[BLUR] = s.blurSensitive
+        p[HIDE_ADS] = s.hideSponsored
+        p[DEMO] = s.demoMode
+        p[FEEDS] = buildJsonArray {
+            s.customFeeds.forEach { f ->
+                addJsonObject {
+                    put("id", f.id)
+                    put("name", f.name)
+                    putJsonArray("k") { f.keywords.forEach { add(it) } }
+                }
+            }
+        }.toString()
+        p[RECENTS] = buildJsonArray { s.recents.forEach { add(it) } }.toString()
+        p[HIDDEN] = s.hiddenColumns.map { it.mono }.toSet()
+        p[SAVED] = s.saved
+        p[AFFINITY] = buildJsonObject { s.affinity.forEach { (k, v) -> put(k, v) } }.toString()
+    }
+
+    private fun readFeeds(s: String): List<CustomFeed>? = runCatching {
+        Json.parseToJsonElement(s).jsonArray.objs().map { o ->
+            CustomFeed(
+                id = o.str("id") ?: "",
+                name = o.str("name") ?: "",
+                keywords = o.arr("k")?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty(),
+            )
+        }
+    }.getOrNull()
+
+    private fun readList(s: String): List<String>? = runCatching {
+        Json.parseToJsonElement(s).jsonArray.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+    }.getOrNull()
+
+    private fun readMap(s: String): Map<String, Int>? = runCatching {
+        Json.parseToJsonElement(s).jsonObject.mapValues { (it.value as? JsonPrimitive)?.intOrNull ?: 0 }
+    }.getOrNull()
+
+    private companion object {
+        val OFF = stringSetPreferencesKey("off")
+        val ORDER = stringPreferencesKey("orden")
+        val DEDUPE = booleanPreferencesKey("unir")
+        val HIDE_REPOSTS = booleanPreferencesKey("sin_republicaciones")
+        val BLUR = booleanPreferencesKey("desenfocar")
+        val HIDE_ADS = booleanPreferencesKey("sin_patrocinados")
+        val DEMO = booleanPreferencesKey("demo")
+        val FEEDS = stringPreferencesKey("feeds")
+        val RECENTS = stringPreferencesKey("recientes")
+        val HIDDEN = stringSetPreferencesKey("columnas_ocultas")
+        val SAVED = stringSetPreferencesKey("guardados")
+        val AFFINITY = stringPreferencesKey("afinidad")
+    }
+}
+
+data class BskySession(val did: String, val handle: String, val accessJwt: String, val refreshJwt: String, val pds: String)
+
+/** La sesión de Bluesky (tokens de la contraseña de app). Nunca se guarda la contraseña. */
+class SessionStore(private val context: Context) {
+    suspend fun load(): BskySession? {
+        val p = context.sesion.data.first()
+        val did = p[DID] ?: return null
+        val access = p[ACCESS] ?: return null
+        val refresh = p[REFRESH] ?: return null
+        return BskySession(did, p[HANDLE] ?: "", access, refresh, p[PDS] ?: "https://bsky.social")
+    }
+
+    suspend fun save(s: BskySession?) {
+        context.sesion.edit { p ->
+            if (s == null) {
+                p.clear()
+            } else {
+                p[DID] = s.did
+                p[HANDLE] = s.handle
+                p[ACCESS] = s.accessJwt
+                p[REFRESH] = s.refreshJwt
+                p[PDS] = s.pds
+            }
+        }
+    }
+
+    private companion object {
+        val DID = stringPreferencesKey("did")
+        val HANDLE = stringPreferencesKey("handle")
+        val ACCESS = stringPreferencesKey("access")
+        val REFRESH = stringPreferencesKey("refresh")
+        val PDS = stringPreferencesKey("pds")
+    }
+}

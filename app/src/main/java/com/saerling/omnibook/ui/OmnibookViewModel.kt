@@ -1,0 +1,446 @@
+package com.saerling.omnibook.ui
+
+import android.app.Application
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.saerling.omnibook.OmnibookApp
+import com.saerling.omnibook.data.ActivityItem
+import com.saerling.omnibook.data.Author
+import com.saerling.omnibook.data.CustomFeed
+import com.saerling.omnibook.data.FeedOrder
+import com.saerling.omnibook.data.FeedTab
+import com.saerling.omnibook.data.ImageData
+import com.saerling.omnibook.data.MixSettings
+import com.saerling.omnibook.data.Mixer
+import com.saerling.omnibook.data.Network
+import com.saerling.omnibook.data.Person
+import com.saerling.omnibook.data.Post
+import com.saerling.omnibook.data.ScheduledPostWorker
+import com.saerling.omnibook.data.bluesky.BlueskyException
+import com.saerling.omnibook.data.str
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import kotlin.math.max
+
+class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
+    private val c = (app as OmnibookApp).container
+    private val _state = MutableStateFlow(AppState())
+    val state: StateFlow<AppState> = _state.asStateFlow()
+    private var searchJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            val first = c.settings.flow.first()
+            _state.update { it.copy(settings = first) }
+            if (c.bluesky.restore() != null) loadAccount()
+            refresh()
+            loadActivity()
+            search(_state.value.search.query)
+            c.settings.flow.drop(1).collect { s -> _state.update { it.copy(settings = s) } }
+        }
+    }
+
+    // ---------- Carga ----------
+
+    private fun reloadAll() {
+        c.blueskySource.clearCache()
+        _state.update { it.copy(tabs = emptyMap(), tabFeeds = emptyMap(), seen = emptySet()) }
+        refresh()
+        loadActivity()
+        search(_state.value.search.query)
+    }
+
+    private suspend fun loadAccount() {
+        val s = c.bluesky.session ?: return
+        val acc = runCatching {
+            val p = c.bluesky.profile()
+            BskyAccount(s.did, p.str("handle") ?: s.handle, p.str("displayName")?.takeIf { it.isNotBlank() }, p.str("avatar"))
+        }.getOrElse { BskyAccount(s.did, s.handle, null, null) }
+        _state.update { it.copy(account = acc) }
+    }
+
+    /** Si el token de Bluesky ya no sirve, se avisa y la red vuelve a modo demostración. */
+    private fun checkSession() {
+        if (c.bluesky.session == null && _state.value.account != null) {
+            _state.update { it.copy(account = null, toast = "La sesión de Bluesky venció. Vuelve a conectarla en Mezcla.") }
+        }
+    }
+
+    override fun refresh() {
+        viewModelScope.launch {
+            _state.update { it.copy(loading = true) }
+            val nets = _state.value.visible()
+            val results = nets.map { n -> async { n to runCatching { c.source(n).feed(null) } } }.awaitAll()
+            _state.update { s ->
+                val pools = s.pools.filterKeys { it in nets }.toMutableMap()
+                val errors = HashMap<Network, String>()
+                for ((n, r) in results) {
+                    r.onSuccess { pools[n] = it }.onFailure { errors[n] = friendly(it) }
+                }
+                s.copy(loading = false, pools = pools, errors = errors)
+            }
+            checkSession()
+        }
+    }
+
+    override fun loadTabs(n: Network) {
+        if (_state.value.tabs.containsKey(n)) return
+        viewModelScope.launch {
+            val t = runCatching { c.source(n).tabs() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: listOf(FeedTab("", "Inicio"))
+            _state.update { it.copy(tabs = it.tabs + (n to t)) }
+        }
+    }
+
+    override fun loadTab(n: Network, tabId: String?, force: Boolean) {
+        val key = tabKey(n, tabId)
+        val s = _state.value
+        if (key in s.tabLoading || (!force && s.tabFeeds.containsKey(key))) return
+        viewModelScope.launch {
+            _state.update { it.copy(tabLoading = it.tabLoading + key) }
+            val r = runCatching { c.source(n).feed(tabId) }
+            _state.update { st ->
+                st.copy(
+                    tabLoading = st.tabLoading - key,
+                    tabFeeds = r.getOrNull()?.let { st.tabFeeds + (key to it) } ?: st.tabFeeds,
+                    errors = r.exceptionOrNull()?.let { e -> st.errors + (n to friendly(e)) } ?: (st.errors - n),
+                )
+            }
+            checkSession()
+        }
+    }
+
+    override fun markSeen(n: Network) {
+        _state.update { it.copy(seen = it.seen + n) }
+    }
+
+    // ---------- Publicaciones ----------
+
+    private fun updatePost(id: String, f: (Post) -> Post) {
+        _state.update { s ->
+            fun List<Post>.upd(): List<Post> = map { if (it.id == id) f(it) else it }
+            s.copy(
+                pools = s.pools.mapValues { it.value.upd() },
+                tabFeeds = s.tabFeeds.mapValues { it.value.upd() },
+                search = s.search.copy(posts = s.search.posts.upd()),
+            )
+        }
+    }
+
+    override fun toggleLike(p: Post) {
+        val target = !p.liked
+        updatePost(p.id) { it.copy(liked = target, likes = (it.likes + if (target) 1 else -1).coerceAtLeast(0)) }
+        if (!c.isReal(p.network)) return
+        viewModelScope.launch {
+            runCatching { c.source(p.network).setLike(p, target) }
+                .onSuccess { np -> updatePost(p.id) { it.copy(likeUri = np.likeUri) } }
+                .onFailure { e ->
+                    updatePost(p.id) { it.copy(liked = p.liked, likes = p.likes) }
+                    toast("No se pudo: ${friendly(e)}")
+                }
+        }
+    }
+
+    override fun toggleRepost(p: Post) {
+        val target = !p.reposted
+        updatePost(p.id) { it.copy(reposted = target, reposts = (it.reposts + if (target) 1 else -1).coerceAtLeast(0)) }
+        if (!c.isReal(p.network)) return
+        viewModelScope.launch {
+            runCatching { c.source(p.network).setRepost(p, target) }
+                .onSuccess { np -> updatePost(p.id) { it.copy(repostUri = np.repostUri) } }
+                .onFailure { e ->
+                    updatePost(p.id) { it.copy(reposted = p.reposted, reposts = p.reposts) }
+                    toast("No se pudo: ${friendly(e)}")
+                }
+        }
+    }
+
+    override fun toggleSave(p: Post) {
+        val saved = p.id in _state.value.settings.saved
+        settings { it.copy(saved = if (saved) it.saved - p.id else it.saved + p.id) }
+        toast(if (saved) "Quitado de guardados" else "Guardado")
+    }
+
+    private fun startActivity(intent: Intent) {
+        runCatching { getApplication<Application>().startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { toast("No hay una app para abrir esto.") }
+    }
+
+    override fun open(p: Post) {
+        // Cuenta lo que abres para el orden «lo que más abres» (se queda en el celular).
+        settings { s ->
+            val aff = s.affinity.toMutableMap()
+            aff["a:" + p.author.key] = (aff["a:" + p.author.key] ?: 0) + 1
+            aff["n:" + p.network.mono] = (aff["n:" + p.network.mono] ?: 0) + 1
+            s.copy(affinity = aff.entries.sortedByDescending { it.value }.take(300).associate { it.key to it.value })
+        }
+        val url = p.url
+        if (c.isReal(p.network) && url != null) openUrl(url) else toast("Publicación de ejemplo (modo demostración)")
+    }
+
+    override fun share(p: Post) {
+        val link = p.url?.takeIf { c.isReal(p.network) }
+        val text = listOfNotNull(p.text.takeIf { it.isNotBlank() }, link).joinToString("\n\n")
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        startActivity(Intent.createChooser(send, "Compartir"))
+    }
+
+    override fun openUrl(url: String) {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }
+
+    override fun openNetworkApp(n: Network) {
+        val pm = getApplication<Application>().packageManager
+        startActivity(pm.getLaunchIntentForPackage(n.appPackage) ?: Intent(Intent.ACTION_VIEW, Uri.parse(n.web)))
+    }
+
+    // ---------- Búsqueda ----------
+
+    override fun search(q: String) {
+        _state.update { it.copy(search = it.search.copy(query = q)) }
+        searchJob?.cancel()
+        if (q.isBlank()) {
+            _state.update { it.copy(search = it.search.copy(loading = false, people = emptyList(), posts = emptyList())) }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(300)
+            _state.update { it.copy(search = it.search.copy(loading = true)) }
+            val nets = _state.value.visible()
+            val res = nets.map { n -> async { runCatching { c.source(n).search(q) }.getOrNull() } }.awaitAll().filterNotNull()
+            val people = mergePeople(res.flatMap { it.people })
+            val posts = res.flatMap { it.posts }.distinctBy { it.id }.sortedByDescending { it.createdAt }
+            _state.update { it.copy(search = it.search.copy(loading = false, people = people, posts = posts)) }
+        }
+    }
+
+    private fun mergePeople(list: List<Person>): List<Person> {
+        val out = ArrayList<Person>()
+        for (p in list) {
+            val i = out.indexOfFirst { it.id == p.id || Mixer.normalize(it.name) == Mixer.normalize(p.name) }
+            if (i >= 0) out[i] = out[i].copy(networks = (out[i].networks + p.networks).distinct()) else out.add(p)
+        }
+        return out
+    }
+
+    override fun addRecent(q: String) {
+        val t = q.trim()
+        if (t.isEmpty()) return
+        settings { s -> s.copy(recents = (listOf(t) + s.recents.filterNot { it.equals(t, ignoreCase = true) }).take(8)) }
+    }
+
+    // ---------- Actividad ----------
+
+    override fun loadActivity() {
+        viewModelScope.launch {
+            _state.update { it.copy(activityLoading = true) }
+            val nets = _state.value.visible()
+            val all = nets.map { n -> async { runCatching { c.source(n).activity() }.getOrNull().orEmpty() } }.awaitAll().flatten()
+            _state.update { it.copy(activity = Mixer.groupActivity(all), activityLoading = false) }
+        }
+    }
+
+    override fun markActivityRead() {
+        _state.update { it.copy(activityRead = true) }
+        if (c.isReal(Network.BLUESKY)) viewModelScope.launch { runCatching { c.source(Network.BLUESKY).markSeen() } }
+    }
+
+    override fun followBack(item: ActivityItem) {
+        val n = item.network ?: return
+        _state.update { it.copy(followed = it.followed + item.id) }
+        val did = item.followDid
+        if (c.isReal(n) && did != null) {
+            viewModelScope.launch {
+                runCatching { c.source(n).follow(did) }.onFailure { e ->
+                    _state.update { it.copy(followed = it.followed - item.id) }
+                    toast(friendly(e))
+                }
+            }
+        }
+    }
+
+    override fun follow(author: Author, n: Network) {
+        val key = author.key
+        val already = key in _state.value.followed
+        _state.update { it.copy(followed = if (already) it.followed - key else it.followed + key) }
+        val did = author.did
+        if (!already && c.isReal(n) && did != null) {
+            viewModelScope.launch { runCatching { c.source(n).follow(did) }.onFailure { toast(friendly(it)) } }
+        }
+    }
+
+    // ---------- Publicar ----------
+
+    override fun publish(req: PublishRequest, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            val images = withContext(Dispatchers.IO) { req.images.mapNotNull { loadImage(it) } }
+            val n = req.targets.size
+            val redes = if (n == 1) "1 red" else "$n redes"
+            val at = req.scheduleAt
+            if (at != null) {
+                val paths = withContext(Dispatchers.IO) {
+                    val dir = File(getApplication<Application>().filesDir, "programadas").apply { mkdirs() }
+                    images.mapIndexed { i, img ->
+                        File(dir, "${System.currentTimeMillis()}_$i.jpg").apply { writeBytes(img.bytes) }.absolutePath
+                    }
+                }
+                ScheduledPostWorker.schedule(getApplication(), req.text, req.targets, paths, at - System.currentTimeMillis())
+                onDone("Programado en $redes")
+                return@launch
+            }
+            val results = c.publish(req.text, images, req.targets, req.reply?.ref)
+            val failed = results.filter { it.second.isFailure }
+            refresh()
+            onDone(
+                if (failed.isEmpty()) {
+                    "Publicado en $redes"
+                } else {
+                    val (net, r) = failed.first()
+                    "Publicado en ${n - failed.size} de $n. ${net.label}: ${friendly(r.exceptionOrNull())}"
+                },
+            )
+        }
+    }
+
+    /** Reduce la foto a 2000 px y menos de 1 MB (el límite de Bluesky). */
+    private fun loadImage(uri: Uri): ImageData? = runCatching {
+        val cr = getApplication<Application>().contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (max(bounds.outWidth, bounds.outHeight) / sample > 2000) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bmp = cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
+        var quality = 88
+        var bytes: ByteArray
+        do {
+            val out = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.JPEG, quality, out)
+            bytes = out.toByteArray()
+            quality -= 10
+        } while (bytes.size > 950_000 && quality > 30)
+        ImageData(bytes, "image/jpeg", uri = uri.toString())
+    }.getOrNull()
+
+    // ---------- Ajustes ----------
+
+    private fun settings(f: (MixSettings) -> MixSettings) {
+        _state.update { it.copy(settings = f(it.settings)) }
+        viewModelScope.launch { c.settings.update(f) }
+    }
+
+    override fun setWeight(n: Network, w: Int) = settings { it.copy(weights = it.weights + (n to w.coerceIn(0, 100))) }
+
+    override fun setEnabled(n: Network, on: Boolean) = settings { it.copy(enabled = if (on) it.enabled + n else it.enabled - n) }
+
+    override fun setOrder(o: FeedOrder) = settings { it.copy(order = o) }
+
+    override fun setPref(p: Pref, on: Boolean) {
+        settings {
+            when (p) {
+                Pref.DEDUPE -> it.copy(dedupe = on)
+                Pref.HIDE_REPOSTS -> it.copy(hideReposts = on)
+                Pref.BLUR -> it.copy(blurSensitive = on)
+                Pref.HIDE_SPONSORED -> it.copy(hideSponsored = on)
+                Pref.DEMO -> it.copy(demoMode = on)
+            }
+        }
+        if (p == Pref.DEMO) reloadAll()
+    }
+
+    override fun addCustomFeed(name: String, keywords: List<String>) {
+        if (name.isBlank() || keywords.isEmpty()) return
+        settings { it.copy(customFeeds = it.customFeeds + CustomFeed("f${System.currentTimeMillis()}", name.trim(), keywords)) }
+    }
+
+    override fun removeCustomFeed(id: String) = settings { s -> s.copy(customFeeds = s.customFeeds.filterNot { it.id == id }) }
+
+    override fun setColumnHidden(n: Network, hidden: Boolean) =
+        settings { it.copy(hiddenColumns = if (hidden) it.hiddenColumns + n else it.hiddenColumns - n) }
+
+    // ---------- Cuenta de Bluesky ----------
+
+    override fun login(handle: String, password: String) {
+        if (handle.isBlank() || password.isBlank()) {
+            _state.update { it.copy(loginError = "Escribe tu usuario y la contraseña de app.") }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(loginBusy = true, loginError = null) }
+            val r = runCatching { c.bluesky.login(handle, password) }
+            if (r.isSuccess) {
+                loadAccount()
+                c.blueskySource.clearCache()
+                _state.update { s ->
+                    s.copy(
+                        loginBusy = false,
+                        toast = "Bluesky conectada",
+                        tabs = s.tabs - Network.BLUESKY,
+                        tabFeeds = s.tabFeeds.filterKeys { !it.startsWith("bs|") },
+                    )
+                }
+                refresh()
+                loadActivity()
+                search(_state.value.search.query)
+            } else {
+                val e = r.exceptionOrNull()
+                _state.update { it.copy(loginBusy = false, loginError = friendly(e)) }
+            }
+        }
+    }
+
+    override fun logout() {
+        viewModelScope.launch {
+            c.bluesky.logout()
+            c.blueskySource.clearCache()
+            _state.update { s ->
+                s.copy(
+                    account = null,
+                    tabs = s.tabs - Network.BLUESKY,
+                    tabFeeds = s.tabFeeds.filterKeys { !it.startsWith("bs|") },
+                    toast = "Bluesky desconectada",
+                )
+            }
+            refresh()
+            loadActivity()
+        }
+    }
+
+    override fun toast(msg: String) {
+        _state.update { it.copy(toast = msg) }
+    }
+
+    override fun consumeToast() {
+        _state.update { it.copy(toast = null) }
+    }
+
+    private fun friendly(e: Throwable?): String = when (e) {
+        null -> "Algo salió mal."
+        is BlueskyException -> when {
+            e.error == "AuthFactorTokenRequired" -> "Tu cuenta pide un código por correo. Usa una contraseña de app."
+            e.error == "AuthenticationRequired" -> "Usuario o contraseña de app incorrectos."
+            e.code == 401 && e.error != "ExpiredSession" && e.error != "NoSession" -> "Usuario o contraseña de app incorrectos."
+            e.code == 429 -> "Bluesky pide esperar un momento antes de seguir."
+            else -> e.message ?: "Error de Bluesky."
+        }
+        is IOException -> "Sin conexión a internet."
+        else -> e.message ?: "Algo salió mal."
+    }
+}

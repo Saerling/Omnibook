@@ -1,0 +1,72 @@
+package com.saerling.omnibook
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.saerling.omnibook.ui.AppContent
+import com.saerling.omnibook.ui.DemoState
+import com.saerling.omnibook.ui.NoActions
+import com.saerling.omnibook.ui.Overlay
+import com.saerling.omnibook.ui.Tab
+import com.saerling.omnibook.ui.theme.Nord
+import com.saerling.omnibook.ui.theme.OmnibookTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Una captura de cada pantalla con el contenido de demostración, sin red ni disco.
+ * GitHub Actions las sube como el artefacto «capturas» (salen en app/build/capturas).
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+class CapturasTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val state = DemoState.build()
+
+    private fun capturar(nombre: String, contenido: @Composable () -> Unit) {
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            OmnibookTheme {
+                Box(Modifier.fillMaxSize().background(Nord.Bg)) { contenido() }
+            }
+        }
+        // Se dejan correr las animaciones de entrada antes de tomar la foto.
+        repeat(12) { rule.mainClock.advanceTimeBy(250) }
+        rule.onRoot().captureRoboImage("build/capturas/$nombre.png")
+    }
+
+    @Test fun inicio() = capturar("01-inicio") { AppContent(state, NoActions) }
+
+    @Test fun redes() = capturar("02-redes") { AppContent(state, NoActions, startTab = Tab.NETWORKS) }
+
+    @Test fun videos() = capturar("03-videos") { AppContent(state, NoActions, startTab = Tab.VIDEOS) }
+
+    @Test fun buscar() = capturar("04-buscar") { AppContent(state, NoActions, startTab = Tab.SEARCH) }
+
+    @Test fun actividad() = capturar("05-actividad") { AppContent(state, NoActions, startTab = Tab.ACTIVITY) }
+
+    @Test fun publicar() = capturar("06-publicar") {
+        AppContent(
+            state,
+            NoActions,
+            startOverlay = Overlay.Publish("Probando omnibook: todas mis redes en un solo feed, con un dock como el de macOS y colores Nord."),
+        )
+    }
+
+    @Test fun mezcla() = capturar("07-mezcla") { AppContent(state, NoActions, startOverlay = Overlay.Mix) }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun tablet() = capturar("08-tablet") { AppContent(state, NoActions, forceWide = true) }
+}

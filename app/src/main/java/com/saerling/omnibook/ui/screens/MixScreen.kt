@@ -1,0 +1,421 @@
+package com.saerling.omnibook.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.saerling.omnibook.BuildConfig
+import com.saerling.omnibook.data.FeedOrder
+import com.saerling.omnibook.data.MixSettings
+import com.saerling.omnibook.data.Network
+import com.saerling.omnibook.ui.Actions
+import com.saerling.omnibook.ui.AppState
+import com.saerling.omnibook.ui.Pref
+import com.saerling.omnibook.ui.components.IconBtn
+import com.saerling.omnibook.ui.components.InitialAvatar
+import com.saerling.omnibook.ui.components.MixBar
+import com.saerling.omnibook.ui.components.NetBadge
+import com.saerling.omnibook.ui.components.NordSwitch
+import com.saerling.omnibook.ui.components.PrimaryButton
+import com.saerling.omnibook.ui.components.ScreenHeader
+import com.saerling.omnibook.ui.components.SectionTitle
+import com.saerling.omnibook.ui.components.TitleText
+import com.saerling.omnibook.ui.components.dashedBorder
+import com.saerling.omnibook.ui.components.tint
+import com.saerling.omnibook.ui.isReal
+import com.saerling.omnibook.ui.theme.Ic
+import com.saerling.omnibook.ui.theme.Nord
+import com.saerling.omnibook.ui.theme.Ty
+import com.saerling.omnibook.ui.visible
+import kotlin.math.roundToInt
+
+private val Orders = listOf(
+    Triple(FeedOrder.CHRONO, "Cronológico", "Lo más nuevo primero, sin algoritmo."),
+    Triple(FeedOrder.BALANCED, "Equilibrado", "Intercala las redes respetando tus porcentajes."),
+    Triple(FeedOrder.SMART, "Lo que más abres", "Se calcula en tu celular; nada sale del dispositivo."),
+)
+
+private fun prefValue(s: MixSettings, p: Pref): Boolean = when (p) {
+    Pref.DEDUPE -> s.dedupe
+    Pref.HIDE_REPOSTS -> s.hideReposts
+    Pref.BLUR -> s.blurSensitive
+    Pref.HIDE_SPONSORED -> s.hideSponsored
+    Pref.DEMO -> s.demoMode
+}
+
+private val Prefs = listOf(
+    Triple(Pref.DEDUPE, "Unir publicaciones repetidas", "Si alguien publica lo mismo en varias redes, lo ves una vez."),
+    Triple(Pref.HIDE_REPOSTS, "Ocultar republicaciones", "Solo publicaciones originales de quienes sigues."),
+    Triple(Pref.BLUR, "Desenfocar contenido sensible", "Usa las etiquetas de cada red; tocas para ver."),
+    Triple(Pref.HIDE_SPONSORED, "Ocultar patrocinados", "Cuando la red lo permite."),
+    Triple(Pref.DEMO, "Modo demostración", "Muestra contenido de ejemplo de las redes que todavía no se pueden conectar."),
+)
+
+private val MoreNetworks = listOf("Mastodon", "Reddit", "Tumblr", "Pinterest", "LinkedIn")
+
+private fun Modifier.card(): Modifier {
+    val shape = RoundedCornerShape(18.dp)
+    return this.fillMaxWidth().clip(shape).background(Nord.Surface).border(1.dp, Nord.Hairline, shape)
+}
+
+/** Mezcla: cuánto pesa cada red en «Todo», el orden, los filtros y tu cuenta de Bluesky. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MixScreen(state: AppState, actions: Actions, onBack: () -> Unit) {
+    val s = state.settings
+    val visible = state.visible()
+    var login by remember { mutableStateOf(false) }
+    var creating by remember { mutableStateOf(false) }
+    var unavailable by remember { mutableStateOf<String?>(null) }
+    // Mientras arrastras un deslizador, los porcentajes se recalculan en vivo; se guarda al soltar.
+    var live by remember { mutableStateOf(mapOf<Network, Int>()) }
+    val weights = s.weights + live
+    val active = visible.filter { it in s.enabled }
+    val sum = active.sumOf { weights[it] ?: 0 }
+    fun pct(n: Network): Int = if (n in s.enabled && sum > 0) ((weights[n] ?: 0) * 100f / sum).roundToInt() else 0
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    LaunchedEffect(state.account) { if (state.account != null) login = false }
+
+    Box(Modifier.fillMaxSize().background(Nord.Bg)) {
+        Column(Modifier.fillMaxSize()) {
+            ScreenHeader(subtitle = "cómo se arma tu feed «Todo»", title = { TitleText("Mezcla") }, onBack = onBack)
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 128.dp + navBottom),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Resumen: de cada 100 publicaciones, cuántas son de cada red.
+                Column(Modifier.card().padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("De cada 100 publicaciones", style = Ty.name, modifier = Modifier.weight(1f))
+                        Text("${active.size}/${visible.size} redes", style = Ty.meta)
+                    }
+                    MixBar(
+                        active.map { it.tint to (weights[it] ?: 0) },
+                        Modifier.padding(top = 12.dp),
+                        height = 12.dp,
+                        gap = 3.dp,
+                        radius = 4.dp,
+                    )
+                    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        visible.chunked(3).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                row.forEach { n ->
+                                    val on = n in s.enabled
+                                    Row(
+                                        Modifier.weight(1f).alpha(if (on) 1f else 0.5f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        NetBadge(n, size = 16.dp, corner = 4.dp, fontSize = 8.sp)
+                                        Text(
+                                            n.label,
+                                            style = Ty.small.copy(fontSize = 11.5.sp, lineHeight = 15.sp, color = Nord.Snow3),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(if (on) "${pct(n)}%" else "—", style = Ty.meta.copy(color = Nord.Snow, fontWeight = FontWeight.Medium))
+                                    }
+                                }
+                                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+
+                SectionTitle("Cuenta de Bluesky", Modifier.padding(start = 2.dp, top = 8.dp))
+                AccountCard(state, onConnect = { login = true }, onLogout = { actions.logout() })
+
+                SectionTitle("Redes en la mezcla", Modifier.padding(start = 2.dp, top = 8.dp))
+                if (visible.isEmpty()) {
+                    Text("Activa el modo demostración o conecta Bluesky para armar tu mezcla.", style = Ty.small)
+                }
+                visible.forEach { n ->
+                    NetworkRow(
+                        n,
+                        on = n in s.enabled,
+                        weight = weights[n] ?: 0,
+                        pct = pct(n),
+                        status = when {
+                            state.isReal(n) -> "conectada · @${state.account?.handle ?: ""}"
+                            n == Network.BLUESKY -> "ejemplo · conéctala arriba"
+                            n.videoOnly -> "ejemplo · solo videos"
+                            else -> "modo demostración"
+                        },
+                        onToggle = { actions.setEnabled(n, it) },
+                        onDrag = { live = live + (n to it) },
+                        onDrop = {
+                            val v = live[n]
+                            if (v != null) actions.setWeight(n, v)
+                            live = live - n
+                        },
+                    )
+                }
+
+                SectionTitle("Orden", Modifier.padding(start = 2.dp, top = 8.dp))
+                Column(Modifier.card()) {
+                    Orders.forEach { (o, title, desc) ->
+                        val sel = s.order == o
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 60.dp)
+                                .selectable(selected = sel, role = Role.RadioButton, onClick = { actions.setOrder(o) })
+                                .bottomLine()
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(Modifier.size(20.dp).border(2.dp, if (sel) Nord.Frost else Nord.Dim, CircleShape), contentAlignment = Alignment.Center) {
+                                if (sel) Box(Modifier.size(10.dp).clip(CircleShape).background(Nord.Frost))
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(title, style = Ty.name)
+                                Text(desc, style = Ty.small)
+                            }
+                        }
+                    }
+                }
+
+                SectionTitle("Filtros", Modifier.padding(start = 2.dp, top = 8.dp))
+                Column(Modifier.card()) {
+                    Prefs.forEach { (p, title, desc) ->
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 60.dp).bottomLine().padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(title, style = Ty.name)
+                                Text(desc, style = Ty.small)
+                            }
+                            NordSwitch(prefValue(s, p), { actions.setPref(p, it) }, title)
+                        }
+                    }
+                }
+
+                SectionTitle("Feeds mezclados", Modifier.padding(start = 2.dp, top = 8.dp))
+                Column(Modifier.card()) {
+                    s.customFeeds.forEach { f ->
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 56.dp).bottomLine().padding(start = 14.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(f.name, style = Ty.name)
+                                Text(f.keywords.joinToString(" · "), style = Ty.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            IconBtn(Ic.Trash, "Borrar el feed ${f.name}", { actions.removeCustomFeed(f.id) }, tint = Nord.Muted, iconSize = 18.dp)
+                        }
+                    }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clickable(role = Role.Button) { creating = true }
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Ic.Plus, null, tint = Nord.Frost, modifier = Modifier.size(16.dp))
+                        Text("Nuevo feed con palabras clave", style = Ty.label.copy(color = Nord.Frost, fontWeight = FontWeight.SemiBold))
+                    }
+                }
+
+                SectionTitle("Añadir otra red", Modifier.padding(start = 2.dp, top = 8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MoreNetworks.forEach { name ->
+                        Box(
+                            Modifier.height(44.dp).clickable(role = Role.Button, onClickLabel = "Añadir $name") { unavailable = name },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Row(
+                                Modifier.dashedBorder(Color(0x47ECEFF4), 14.dp).padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(Ic.Plus, null, tint = Nord.Muted, modifier = Modifier.size(14.dp))
+                                Text(name, style = Ty.label)
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    "Omnibook ${BuildConfig.VERSION_NAME}\nBluesky usa su API oficial (AT Protocol). Threads, Instagram, X, TikTok y YouTube no dejan leer tu feed desde otras apps, por eso se muestran con contenido de ejemplo.",
+                    style = Ty.meta.copy(lineHeight = 16.sp),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp, start = 8.dp, end = 8.dp),
+                )
+            }
+        }
+        if (login) LoginSheet(state, actions) { login = false }
+    }
+
+    if (creating) {
+        NewFeedDialog(
+            onDismiss = { creating = false },
+            onCreate = { name, keywords ->
+                actions.addCustomFeed(name, keywords)
+                creating = false
+            },
+        )
+    }
+    val name = unavailable
+    if (name != null) {
+        AlertDialog(
+            onDismissRequest = { unavailable = null },
+            containerColor = Nord.Surface,
+            title = { Text("$name todavía no está disponible", style = Ty.title) },
+            text = {
+                Text(
+                    "Omnibook está hecho para sumar redes nuevas: cada una es una fuente aparte. Mastodon y Reddit tienen APIs abiertas y son las siguientes candidatas.",
+                    style = Ty.small.copy(color = Nord.Snow3, fontSize = 13.5.sp, lineHeight = 19.sp),
+                )
+            },
+            confirmButton = { TextButton(onClick = { unavailable = null }) { Text("Entendido", color = Nord.Frost) } },
+        )
+    }
+}
+
+@Composable
+private fun AccountCard(state: AppState, onConnect: () -> Unit, onLogout: () -> Unit) {
+    val acc = state.account
+    if (acc != null) {
+        Row(
+            Modifier.card().padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            InitialAvatar((acc.displayName ?: acc.handle).take(1).uppercase(), 0xFF4C566A, acc.avatar, 40.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(acc.displayName ?: acc.handle, style = Ty.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("@${acc.handle} · conectada", style = Ty.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Row(
+                Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onLogout).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Ic.Logout, null, tint = Nord.Snow3, modifier = Modifier.size(16.dp))
+                Text("Salir", style = Ty.label)
+            }
+        }
+    } else {
+        Column(Modifier.card().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NetBadge(Network.BLUESKY, size = 28.dp, corner = 8.dp, fontSize = 11.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Bluesky", style = Ty.name)
+                    Text("sin conectar · contenido de ejemplo", style = Ty.meta)
+                }
+            }
+            Text(
+                "Conéctala con una contraseña de app: tu feed, la búsqueda, la actividad y lo que publiques pasan a ser reales.",
+                style = Ty.small.copy(color = Nord.Snow3, fontSize = 13.sp, lineHeight = 18.sp),
+            )
+            PrimaryButton("Conectar Bluesky", Modifier.fillMaxWidth(), onClick = onConnect)
+        }
+    }
+}
+
+@Composable
+private fun NetworkRow(
+    n: Network,
+    on: Boolean,
+    weight: Int,
+    pct: Int,
+    status: String,
+    onToggle: (Boolean) -> Unit,
+    onDrag: (Int) -> Unit,
+    onDrop: () -> Unit,
+) {
+    Column(Modifier.card().padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            NetBadge(n, Modifier.alpha(if (on) 1f else 0.5f), size = 28.dp, corner = 8.dp, fontSize = 11.sp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(n.label, style = Ty.name)
+                Text(status, style = Ty.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(
+                if (on) "$pct%" else "fuera",
+                style = Ty.meta.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = if (on) Nord.Snow else Nord.Muted),
+            )
+            NordSwitch(on, onToggle, "Incluir ${n.label} en la mezcla")
+        }
+        Slider(
+            value = weight.toFloat(),
+            onValueChange = { onDrag(it.roundToInt()) },
+            onValueChangeFinished = onDrop,
+            valueRange = 0f..100f,
+            steps = 49,
+            enabled = on,
+            colors = SliderDefaults.colors(
+                thumbColor = Nord.Snow,
+                activeTrackColor = Nord.Frost,
+                inactiveTrackColor = Nord.Raised,
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent,
+                disabledThumbColor = Nord.Dim,
+                disabledActiveTrackColor = Nord.Slate,
+                disabledInactiveTrackColor = Nord.Raised,
+                disabledActiveTickColor = Color.Transparent,
+                disabledInactiveTickColor = Color.Transparent,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(end = 6.dp)
+                .semantics { contentDescription = "Peso de ${n.label} en la mezcla" },
+        )
+    }
+}
