@@ -75,12 +75,13 @@ data class PublishRequest(
     val reply: ReplyTarget?,
 )
 
-/** Navegación entre pantallas (el dock y las hojas de Publicar y Mezcla). */
+/** Navegación entre pantallas (el dock, las hojas de Publicar y Mezcla y la de conectar Bluesky). */
 class Nav(
     val openCompose: (ReplyTarget?) -> Unit = {},
     val openMix: () -> Unit = {},
     val openVideos: (String?) -> Unit = {},
     val goTab: (Tab) -> Unit = {},
+    val openLogin: () -> Unit = {},
 )
 
 /** Todo lo que la interfaz le pide a la app. Las pruebas de capturas usan [NoActions]. */

@@ -130,7 +130,7 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
             ) {
                 if (state.account == null && state.settings.demoMode) {
                     item(key = "demo") {
-                        InfoBanner("Estás viendo contenido de ejemplo. Conecta tu Bluesky para ver tu feed real.", "Conectar") { nav.openMix() }
+                        InfoBanner("Estás viendo contenido de ejemplo. Conecta tu Bluesky para ver tu feed real.", "Conectar") { nav.openLogin() }
                     }
                 }
                 state.errors.forEach { (n, msg) ->

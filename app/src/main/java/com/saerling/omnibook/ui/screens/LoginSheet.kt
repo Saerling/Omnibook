@@ -58,7 +58,8 @@ fun normalizeHandle(raw: String): String {
 @Composable
 fun LoginSheet(state: AppState, actions: Actions, onDismiss: () -> Unit) {
     var handle by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    // La contraseña no va al estado guardado de la actividad: si se rota la pantalla, se vuelve a escribir.
+    var password by remember { mutableStateOf("") }
     val busy = state.loginBusy
     fun submit() {
         if (!busy) actions.login(normalizeHandle(handle), password.trim())

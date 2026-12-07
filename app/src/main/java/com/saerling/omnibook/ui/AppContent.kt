@@ -37,6 +37,7 @@ import com.saerling.omnibook.ui.screens.ActivityScreen
 import com.saerling.omnibook.ui.screens.ColumnsScreen
 import com.saerling.omnibook.ui.screens.ComposeScreen
 import com.saerling.omnibook.ui.screens.HomeScreen
+import com.saerling.omnibook.ui.screens.LoginSheet
 import com.saerling.omnibook.ui.screens.MixScreen
 import com.saerling.omnibook.ui.screens.NetworksScreen
 import com.saerling.omnibook.ui.screens.SearchScreen
@@ -57,7 +58,8 @@ fun OmnibookRoot(vm: OmnibookViewModel, sharedText: String?) {
 }
 
 /**
- * Toda la app: las cinco pestañas del dock, la hoja de Publicar y la pantalla de Mezcla.
+ * Toda la app: las cinco pestañas del dock, la hoja de Publicar, la pantalla de Mezcla
+ * y la hoja para conectar Bluesky (encima de todo, también del dock).
  * En pantallas anchas (tablet) Inicio se vuelve el tablero de columnas.
  */
 @Composable
@@ -75,6 +77,7 @@ fun AppContent(
     var publishArgs by remember { mutableStateOf(startOverlay as? Overlay.Publish ?: Overlay.Publish()) }
     var publishKey by remember { mutableIntStateOf(0) }
     var videoId by remember { mutableStateOf(videoStart) }
+    var loginOpen by rememberSaveable { mutableStateOf(false) }
     var lastToast by remember { mutableStateOf("") }
 
     val nav = remember {
@@ -96,8 +99,11 @@ fun AppContent(
                 showMix = false
                 publishOpen = false
             },
+            openLogin = { loginOpen = true },
         )
     }
+
+    LaunchedEffect(state.account) { if (state.account != null) loginOpen = false }
 
     BackHandler(enabled = publishOpen || showMix || tab != Tab.HOME) {
         when {
@@ -144,7 +150,7 @@ fun AppContent(
             exit = slideOutHorizontally { it } + fadeOut(),
         ) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {}) {
-                MixScreen(state, actions, onBack = { showMix = false })
+                MixScreen(state, actions, onBack = { showMix = false }, onConnect = nav.openLogin)
             }
         }
 
@@ -183,6 +189,10 @@ fun AppContent(
                     )
                 }
             }
+        }
+
+        AnimatedVisibility(visible = loginOpen, enter = fadeIn(), exit = fadeOut()) {
+            LoginSheet(state, actions) { loginOpen = false }
         }
 
         AnimatedVisibility(

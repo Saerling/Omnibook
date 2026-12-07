@@ -32,7 +32,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -108,10 +107,9 @@ private fun Modifier.card(): Modifier {
 /** Mezcla: cuánto pesa cada red en «Todo», el orden, los filtros y tu cuenta de Bluesky. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MixScreen(state: AppState, actions: Actions, onBack: () -> Unit) {
+fun MixScreen(state: AppState, actions: Actions, onBack: () -> Unit, onConnect: () -> Unit) {
     val s = state.settings
     val visible = state.visible()
-    var login by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     var unavailable by remember { mutableStateOf<String?>(null) }
     // Mientras arrastras un deslizador, los porcentajes se recalculan en vivo; se guarda al soltar.
@@ -121,8 +119,6 @@ fun MixScreen(state: AppState, actions: Actions, onBack: () -> Unit) {
     val sum = active.sumOf { weights[it] ?: 0 }
     fun pct(n: Network): Int = if (n in s.enabled && sum > 0) ((weights[n] ?: 0) * 100f / sum).roundToInt() else 0
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
-    LaunchedEffect(state.account) { if (state.account != null) login = false }
 
     Box(Modifier.fillMaxSize().background(Nord.Bg)) {
         Column(Modifier.fillMaxSize()) {
@@ -176,7 +172,7 @@ fun MixScreen(state: AppState, actions: Actions, onBack: () -> Unit) {
                 }
 
                 SectionTitle("Cuenta de Bluesky", Modifier.padding(start = 2.dp, top = 8.dp))
-                AccountCard(state, onConnect = { login = true }, onLogout = { actions.logout() })
+                AccountCard(state, onConnect = onConnect, onLogout = { actions.logout() })
 
                 SectionTitle("Redes en la mezcla", Modifier.padding(start = 2.dp, top = 8.dp))
                 if (visible.isEmpty()) {
@@ -301,7 +297,6 @@ fun MixScreen(state: AppState, actions: Actions, onBack: () -> Unit) {
                 )
             }
         }
-        if (login) LoginSheet(state, actions) { login = false }
     }
 
     if (creating) {
