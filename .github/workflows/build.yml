@@ -36,6 +36,20 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: capturas, path: app/build/capturas, if-no-files-found: ignore }
+      # Las mismas capturas quedan en la rama «capturas», para verlas en GitHub sin descargar nada.
+      - name: Publicar las capturas en la rama «capturas»
+        if: always()
+        run: |
+          [ -d app/build/capturas ] || exit 0
+          cd app/build/capturas
+          git init -q -b capturas
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          printf '# Capturas de Omnibook\n\nCompilación %s, commit %s.\n\n' "${{ github.run_number }}" "${GITHUB_SHA::7}" > README.md
+          for f in *.png; do printf '### %s\n\n<img src="%s" width="360">\n\n' "${f%.png}" "$f" >> README.md; done
+          git add -A
+          git commit -q -m "Capturas de la compilación ${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:capturas
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: informe-pruebas, path: app/build/reports/tests, if-no-files-found: ignore }

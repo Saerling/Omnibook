@@ -31,7 +31,7 @@ La sesión se guarda solo en el teléfono. Si un día quieres cortar el acceso, 
 Cada `push` a `main` dispara **GitHub Actions** (`.github/workflows/build.yml`) con dos trabajos:
 
 - **build**: compila el APK de release, lo sube como artefacto `Omnibook-apk` y crea el release `v0.1.N` con el APK adjunto.
-- **capturas**: corre las pruebas (`MezclaTest`) y toma una captura de cada pantalla con Robolectric (`CapturasTest`). Las imágenes quedan en el artefacto `capturas` de esa ejecución (pestaña **Actions → la ejecución → Artifacts**).
+- **capturas**: corre las pruebas (`MezclaTest`) y toma una captura de cada pantalla con Robolectric (`CapturasTest`). Las imágenes se pueden ver directamente en la rama [`capturas`](../../tree/capturas) (se reemplaza en cada compilación) y también quedan en el artefacto `capturas` de cada ejecución.
 
 Para cambiar algo: edita el archivo en GitHub (lápiz ✏️) o en tu laptop, haz commit a `main` y espera unos 6 minutos a que salga el release nuevo. Si algo falla, el registro del paso en rojo dice el archivo y la línea.
 
