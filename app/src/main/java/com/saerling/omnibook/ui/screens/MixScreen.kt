@@ -68,7 +68,7 @@ import com.saerling.omnibook.ui.components.SectionTitle
 import com.saerling.omnibook.ui.components.TitleText
 import com.saerling.omnibook.ui.components.dashedBorder
 import com.saerling.omnibook.ui.components.tint
-import com.saerling.omnibook.ui.isReal
+import com.saerling.omnibook.ui.web.LocalWebViews
 import com.saerling.omnibook.ui.theme.Ic
 import com.saerling.omnibook.ui.theme.Nord
 import com.saerling.omnibook.ui.theme.Ty
@@ -85,16 +85,12 @@ private fun prefValue(s: MixSettings, p: Pref): Boolean = when (p) {
     Pref.DEDUPE -> s.dedupe
     Pref.HIDE_REPOSTS -> s.hideReposts
     Pref.BLUR -> s.blurSensitive
-    Pref.HIDE_SPONSORED -> s.hideSponsored
-    Pref.DEMO -> s.demoMode
 }
 
 private val Prefs = listOf(
     Triple(Pref.DEDUPE, "Unir publicaciones repetidas", "Si alguien publica lo mismo en varias redes, lo ves una vez."),
     Triple(Pref.HIDE_REPOSTS, "Ocultar republicaciones", "Solo publicaciones originales de quienes sigues."),
-    Triple(Pref.BLUR, "Desenfocar contenido sensible", "Usa las etiquetas de cada red; tocas para ver."),
-    Triple(Pref.HIDE_SPONSORED, "Ocultar patrocinados", "Cuando la red lo permite."),
-    Triple(Pref.DEMO, "Modo demostración", "Muestra contenido de ejemplo de las redes que todavía no se pueden conectar."),
+    Triple(Pref.BLUR, "Desenfocar contenido sensible", "Usa las etiquetas de Bluesky; tocas para ver."),
 )
 
 private val MoreNetworks = listOf("Mastodon", "Reddit", "Tumblr", "Pinterest", "LinkedIn")
@@ -104,10 +100,18 @@ private fun Modifier.card(): Modifier {
     return this.fillMaxWidth().clip(shape).background(Nord.Surface).border(1.dp, Nord.Hairline, shape)
 }
 
-/** Mezcla: cuánto pesa cada red en «Todo», el orden, los filtros y tu cuenta de Bluesky. */
+/** Mezcla: tus cuentas, cuánto pesa cada red en «Todo», el orden, los filtros y las sesiones web. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MixScreen(state: AppState, actions: Actions, onBack: () -> Unit, onConnect: () -> Unit) {
+fun MixScreen(
+    state: AppState,
+    actions: Actions,
+    onBack: () -> Unit,
+    onConnect: () -> Unit,
+    onOpenWeb: (Network) -> Unit = {},
+) {
+    val web = LocalWebViews.current
+    var sessionsTick by remember { mutableStateOf(0) }
     val s = state.settings
     val visible = state.visible()
     var creating by remember { mutableStateOf(false) }
@@ -171,12 +175,13 @@ fun MixScreen(state: AppState, actions: Actions, onBack: () -> Unit, onConnect: 
                     }
                 }
 
-                SectionTitle("Cuenta de Bluesky", Modifier.padding(start = 2.dp, top = 8.dp))
+                SectionTitle("Cuentas", Modifier.padding(start = 2.dp, top = 8.dp))
                 AccountCard(state, onConnect = onConnect, onLogout = { actions.logout() })
+                YouTubeCard(state, onConnect = { actions.connectYouTube() }, onDisconnect = { actions.disconnectYouTube() })
 
                 SectionTitle("Redes en la mezcla", Modifier.padding(start = 2.dp, top = 8.dp))
                 if (visible.isEmpty()) {
-                    Text("Activa el modo demostración o conecta Bluesky para armar tu mezcla.", style = Ty.small)
+                    Text("Conecta Bluesky o YouTube para armar tu mezcla.", style = Ty.small)
                 }
                 visible.forEach { n ->
                     NetworkRow(
@@ -184,11 +189,10 @@ fun MixScreen(state: AppState, actions: Actions, onBack: () -> Unit, onConnect: 
                         on = n in s.enabled,
                         weight = weights[n] ?: 0,
                         pct = pct(n),
-                        status = when {
-                            state.isReal(n) -> "conectada · @${state.account?.handle ?: ""}"
-                            n == Network.BLUESKY -> "ejemplo · conéctala arriba"
-                            n.videoOnly -> "ejemplo · solo videos"
-                            else -> "modo demostración"
+                        status = when (n) {
+                            Network.BLUESKY -> "conectada · @${state.account?.handle ?: ""}"
+                            Network.YOUTUBE -> "conectado · ${state.youtube?.title ?: ""}"
+                            else -> "conectada"
                         },
                         onToggle = { actions.setEnabled(n, it) },
                         onDrag = { live = live + (n to it) },
@@ -270,6 +274,43 @@ fun MixScreen(state: AppState, actions: Actions, onBack: () -> Unit, onConnect: 
                     }
                 }
 
+                SectionTitle("En su web, con tu sesión", Modifier.padding(start = 2.dp, top = 8.dp))
+                Column(Modifier.card()) {
+                    Network.webs.forEach { n ->
+                        val session = remember(sessionsTick, web) { web?.hasSession(n) == true }
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 60.dp).bottomLine().padding(start = 14.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            NetBadge(n, size = 26.dp, corner = 8.dp, fontSize = 10.sp)
+                            Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(n.label, style = Ty.name)
+                                Text(
+                                    n.domain + (if (session) " · sesión iniciada" else "") + (if (n in s.desktopWeb) " · escritorio" else ""),
+                                    style = Ty.meta,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (session) {
+                                SmallTextButton("Salir") {
+                                    web?.clearSession(n)
+                                    sessionsTick++
+                                    actions.toast("Sesión de ${n.label} cerrada en Omnibook")
+                                }
+                            }
+                            SmallTextButton("Abrir") { onOpenWeb(n) }
+                        }
+                    }
+                    Text(
+                        "Google no permite iniciar sesión dentro de otras apps: entra con tu usuario y contraseña de cada red. " +
+                            "Las sesiones se guardan solo en este teléfono.",
+                        style = Ty.small.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
+
                 SectionTitle("Añadir otra red", Modifier.padding(start = 2.dp, top = 8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     MoreNetworks.forEach { name ->
@@ -290,7 +331,7 @@ fun MixScreen(state: AppState, actions: Actions, onBack: () -> Unit, onConnect: 
                 }
 
                 Text(
-                    "Omnibook ${BuildConfig.VERSION_NAME}\nBluesky usa su API oficial (AT Protocol). Threads, Instagram, X, TikTok y YouTube no dejan leer tu feed desde otras apps, por eso se muestran con contenido de ejemplo.",
+                    "Omnibook ${BuildConfig.VERSION_NAME}\nBluesky y YouTube entran por su API oficial. Threads, Instagram, X y TikTok no le dan tu feed a otras apps, así que se abren con su web.",
                     style = Ty.meta.copy(lineHeight = 16.sp),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp, start = 8.dp, end = 8.dp),
@@ -326,6 +367,58 @@ fun MixScreen(state: AppState, actions: Actions, onBack: () -> Unit, onConnect: 
 }
 
 @Composable
+private fun SmallTextButton(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = Ty.label.copy(color = Nord.Frost, fontWeight = FontWeight.SemiBold))
+    }
+}
+
+@Composable
+private fun YouTubeCard(state: AppState, onConnect: () -> Unit, onDisconnect: () -> Unit) {
+    val yt = state.youtube
+    if (yt != null) {
+        Row(
+            Modifier.card().padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            InitialAvatar(yt.title.take(1).uppercase(), Network.YOUTUBE.color, yt.avatar, 40.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(yt.title, style = Ty.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("YouTube · conectado", style = Ty.meta, maxLines = 1)
+            }
+            Row(
+                Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onDisconnect).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Ic.Logout, null, tint = Nord.Snow3, modifier = Modifier.size(16.dp))
+                Text("Salir", style = Ty.label)
+            }
+        }
+    } else {
+        Column(Modifier.card().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NetBadge(Network.YOUTUBE, size = 28.dp, corner = 8.dp, fontSize = 11.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("YouTube", style = Ty.name)
+                    Text("sin conectar", style = Ty.meta)
+                }
+            }
+            Text(
+                "Tus suscripciones como feed, los Shorts en Videos, búsqueda, me gusta y comentarios. " +
+                    "Antes hay que crear el proyecto de Google Cloud (pasos en el README).",
+                style = Ty.small.copy(color = Nord.Snow3, fontSize = 13.sp, lineHeight = 18.sp),
+            )
+            PrimaryButton(if (state.youtubeBusy) "Conectando…" else "Conectar YouTube", Modifier.fillMaxWidth(), enabled = !state.youtubeBusy, onClick = onConnect)
+        }
+    }
+}
+
+@Composable
 private fun AccountCard(state: AppState, onConnect: () -> Unit, onLogout: () -> Unit) {
     val acc = state.account
     if (acc != null) {
@@ -354,7 +447,7 @@ private fun AccountCard(state: AppState, onConnect: () -> Unit, onLogout: () -> 
                 NetBadge(Network.BLUESKY, size = 28.dp, corner = 8.dp, fontSize = 11.sp)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Bluesky", style = Ty.name)
-                    Text("sin conectar · contenido de ejemplo", style = Ty.meta)
+                    Text("sin conectar", style = Ty.meta)
                 }
             }
             Text(

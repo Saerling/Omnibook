@@ -1,5 +1,6 @@
 package com.saerling.omnibook.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,12 +17,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -38,49 +37,132 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saerling.omnibook.data.Network
-import com.saerling.omnibook.data.demo.DemoData
 import com.saerling.omnibook.ui.Actions
 import com.saerling.omnibook.ui.AppState
 import com.saerling.omnibook.ui.Nav
 import com.saerling.omnibook.ui.components.IconBtn
-import com.saerling.omnibook.ui.components.InitialAvatar
 import com.saerling.omnibook.ui.components.NetBadge
 import com.saerling.omnibook.ui.components.PostCard
-import com.saerling.omnibook.ui.components.ScreenHeader
-import com.saerling.omnibook.ui.components.TitleText
+import com.saerling.omnibook.ui.components.PrimaryButton
 import com.saerling.omnibook.ui.components.UnderlineTab
-import com.saerling.omnibook.ui.components.dashedBorder
-import com.saerling.omnibook.ui.isDemo
+import com.saerling.omnibook.ui.isConnected
 import com.saerling.omnibook.ui.isSaved
 import com.saerling.omnibook.ui.tabKey
 import com.saerling.omnibook.ui.theme.Ic
 import com.saerling.omnibook.ui.theme.Nord
 import com.saerling.omnibook.ui.theme.Ty
 import com.saerling.omnibook.ui.unread
-import com.saerling.omnibook.ui.visible
+import com.saerling.omnibook.ui.web.LocalWebViews
+import com.saerling.omnibook.ui.web.WebBar
+import com.saerling.omnibook.ui.web.WebPane
 
-/** Redes: cada red por separado, con sus propios feeds y en su orden original. */
+/** Lo que deja libre el dock flotante al pie de la pantalla. */
+val DockSpace = 92.dp
+
+/**
+ * Redes: cada red por separado. Bluesky y YouTube con su feed en el orden original;
+ * Threads, Instagram, X y TikTok con su web oficial y tu sesión.
+ */
+@Composable
+fun NetworksScreen(state: AppState, actions: Actions, nav: Nav, selected: Network, onSelect: (Network) -> Unit) {
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("Redes", style = Ty.wordmark.copy(fontSize = 22.sp), modifier = Modifier.padding(start = 6.dp, end = 6.dp))
+                Network.entries.forEach { n ->
+                    NetPill(n, n == selected, if (n.isApi) state.unread(n) else 0) { onSelect(n) }
+                }
+            }
+            if (selected.isApi) IconBtn(Ic.External, "Abrir la app de ${selected.label}", { actions.openNetworkApp(selected) })
+        }
+        if (selected.isWeb) {
+            val web = LocalWebViews.current
+            BackHandler(enabled = web?.canGoBack?.get(selected) == true) { web?.back(selected) }
+            WebBar(selected, state, actions, Modifier.padding(top = 2.dp))
+            WebPane(
+                selected,
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(bottom = DockSpace + navBottom)
+                    .clip(RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)),
+            )
+        } else if (!state.isConnected(selected)) {
+            ConnectCard(selected, state, actions, nav, Modifier.weight(1f))
+        } else {
+            NativeFeed(selected, state, actions, nav, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun NetPill(n: Network, selected: Boolean, unread: Int, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Box(Modifier.height(48.dp).selectable(selected = selected, role = Role.Tab, onClick = onClick), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier
+                .clip(shape)
+                .background(if (selected) Nord.Snow else Nord.Surface)
+                .border(1.dp, if (selected) Nord.Snow else Nord.Hairline, shape)
+                .padding(start = 6.dp, end = 11.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            NetBadge(n, size = 22.dp, corner = 7.dp, fontSize = 9.5.sp)
+            Text(
+                n.label,
+                style = Ty.name.copy(fontSize = 13.sp, lineHeight = 16.sp, color = if (selected) Nord.Bg else Nord.Snow),
+                maxLines = 1,
+            )
+            if (unread > 0) {
+                Text("$unread", style = Ty.metaSmall.copy(color = if (selected) Nord.Slate else Nord.Frost, fontWeight = FontWeight.Bold))
+            }
+        }
+    }
+}
+
+/** Bluesky o YouTube sin cuenta: qué ganas al conectarla y el botón para hacerlo. */
+@Composable
+private fun ConnectCard(n: Network, state: AppState, actions: Actions, nav: Nav, modifier: Modifier) {
+    Box(modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = DockSpace), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            NetBadge(n, size = 48.dp, corner = 14.dp, fontSize = 18.sp)
+            Text("Conecta ${n.label}", style = Ty.title)
+            Text(
+                if (n == Network.BLUESKY) {
+                    "Con una contraseña de app verás tu timeline, tus feeds fijados, tus notificaciones y podrás publicar."
+                } else {
+                    "Verás los videos nuevos de tus suscripciones, los Shorts en Videos, y podrás buscar, dar me gusta y comentar. " +
+                        "Necesita un proyecto de Google Cloud con la API de YouTube activada (los pasos están en el README)."
+                },
+                style = Ty.small.copy(color = Nord.Snow3, fontSize = 13.5.sp, lineHeight = 19.sp),
+                textAlign = TextAlign.Center,
+            )
+            val busy = n == Network.YOUTUBE && state.youtubeBusy
+            PrimaryButton(
+                if (busy) "Conectando…" else "Conectar ${n.label}",
+                Modifier.fillMaxWidth(),
+                enabled = !busy,
+            ) { if (n == Network.BLUESKY) nav.openLogin() else actions.connectYouTube() }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NetworksScreen(state: AppState, actions: Actions, nav: Nav) {
-    val visible = state.visible()
-    var sel by rememberSaveable { mutableStateOf(Network.BLUESKY.mono) }
-    val net = Network.fromMono(sel)?.takeIf { it in visible } ?: visible.firstOrNull()
+private fun NativeFeed(net: Network, state: AppState, actions: Actions, nav: Nav, modifier: Modifier) {
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
-    if (net == null) {
-        Column(Modifier.fillMaxSize()) {
-            ScreenHeader(subtitle = "cada feed, tal como lo ordena su red", title = { TitleText("Redes") })
-            EmptyState("Conecta Bluesky o activa el modo demostración en Mezcla.", "Abrir Mezcla") { nav.openMix() }
-        }
-        return
-    }
-
     LaunchedEffect(net) { actions.loadTabs(net) }
     val tabs = state.tabs[net].orEmpty()
     var tabSel by rememberSaveable(net) { mutableStateOf<String?>(null) }
@@ -90,24 +172,9 @@ fun NetworksScreen(state: AppState, actions: Actions, nav: Nav) {
     val posts = state.tabFeeds[key] ?: state.pools[net].orEmpty()
     val loadingTab = key in state.tabLoading
 
-    Column(Modifier.fillMaxSize()) {
-        ScreenHeader(
-            subtitle = "cada feed, tal como lo ordena su red",
-            title = { TitleText("Redes") },
-            actions = { IconBtn(Ic.External, "Abrir ${net.label} en su app", { actions.openNetworkApp(net) }) },
-        )
-
-        Column(Modifier.padding(horizontal = 16.dp).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            visible.chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { n -> NetTile(n, state.unread(n), n == net, Modifier.weight(1f)) { sel = n.mono } }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
-
+    Column(modifier.fillMaxWidth()) {
         Row(
-            Modifier.padding(top = 8.dp).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             tabs.forEach { t -> UnderlineTab(t.label, t.id == tabId, { tabSel = t.id }) }
@@ -119,8 +186,7 @@ fun NetworksScreen(state: AppState, actions: Actions, nav: Nav) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(Ic.Info, null, tint = Nord.Muted, modifier = Modifier.size(13.dp))
-            val demo = if (state.isDemo(net)) " · ejemplo" else ""
-            Text("orden original de ${net.label} · ${state.unread(net)} sin leer$demo", style = Ty.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("orden original de ${net.label} · ${state.unread(net)} sin leer", style = Ty.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
 
         PullToRefreshBox(
@@ -136,7 +202,6 @@ fun NetworksScreen(state: AppState, actions: Actions, nav: Nav) {
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 128.dp + navBottom),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (net == Network.INSTAGRAM && state.isDemo(net)) item(key = "historias") { Stories() }
                 val err = state.errors[net]
                 if (err != null) item(key = "error") { ErrorBanner(net, err) { actions.loadTab(net, tabId, true) } }
                 items(posts, key = { it.id }) { p ->
@@ -148,7 +213,11 @@ fun NetworksScreen(state: AppState, actions: Actions, nav: Nav) {
                 }
                 item(key = "fin") {
                     Text(
-                        if (posts.isEmpty() && !loadingTab) "No hay publicaciones aquí." else "desliza hacia abajo para actualizar ${net.label}",
+                        when {
+                            loadingTab && posts.isEmpty() -> "Cargando ${net.label}…"
+                            posts.isEmpty() -> "No hay publicaciones aquí."
+                            else -> "desliza hacia abajo para actualizar ${net.label}"
+                        },
                         style = Ty.meta,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -156,62 +225,5 @@ fun NetworksScreen(state: AppState, actions: Actions, nav: Nav) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun NetTile(n: Network, unread: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
-    Row(
-        modifier
-            .height(50.dp)
-            .clip(shape)
-            .background(if (selected) Nord.Snow else Nord.Surface)
-            .border(1.dp, if (selected) Nord.Snow else Nord.Hairline, shape)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        NetBadge(n, size = 22.dp, corner = 6.dp, fontSize = 9.5.sp)
-        Column(Modifier.weight(1f)) {
-            Text(
-                n.label,
-                style = Ty.name.copy(fontSize = 12.sp, lineHeight = 15.sp, color = if (selected) Nord.Bg else Nord.Snow),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text("$unread nuevos", style = Ty.metaSmall.copy(color = if (selected) Nord.Slate else Nord.Muted), maxLines = 1)
-        }
-    }
-}
-
-@Composable
-private fun Stories() {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        StoryBubble("tu historia", null, null, seen = false, mine = true)
-        DemoData.stories.forEach { s -> StoryBubble(s.name, s.initial, s.color, s.seen) }
-    }
-}
-
-@Composable
-private fun StoryBubble(name: String, initial: String?, color: Long?, seen: Boolean, mine: Boolean = false) {
-    Column(Modifier.width(64.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        val ring = if (mine) {
-            Modifier.dashedBorder(Nord.Dim, 29.dp)
-        } else {
-            Modifier.border(2.dp, if (seen) Nord.Dim else Nord.Purple, CircleShape).padding(4.dp)
-        }
-        Box(Modifier.size(58.dp).clip(CircleShape).then(ring), contentAlignment = Alignment.Center) {
-            if (mine) {
-                Icon(Ic.Plus, null, tint = Nord.Snow3, modifier = Modifier.size(18.dp))
-            } else {
-                InitialAvatar(initial ?: "?", color ?: 0xFF4C566A, null, 50.dp)
-            }
-        }
-        Text(name, style = Ty.metaSmall.copy(fontSize = 10.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

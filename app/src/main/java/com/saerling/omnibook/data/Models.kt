@@ -1,37 +1,90 @@
 package com.saerling.omnibook.data
 
+/** Cómo llega cada red a Omnibook: por su API oficial o abriendo su web con tu sesión. */
+enum class Kind { API, WEB }
+
+/** Texto para poner en una dirección web (los espacios como %20, que todas las redes entienden). */
+private fun enc(s: String): String = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+
 /**
  * Las redes que reúne Omnibook. Los colores salen de la paleta Nord y el monograma
  * (th, ig, x…) reemplaza al logo de cada red, así nunca se distinguen solo por color.
+ *
+ * Bluesky y YouTube entran por su API (feed mezclado, búsqueda, me gusta…). Threads, Instagram,
+ * X y TikTok no le dan el feed a apps externas, así que se abren con su web oficial dentro
+ * de la app, con tu sesión.
  */
 enum class Network(
     val mono: String,
     val label: String,
     val color: Long,
     val onColor: Long,
+    val kind: Kind,
     val charLimit: Int,
-    val videoOnly: Boolean,
-    val needsMedia: Boolean,
     val appPackage: String,
+    /** Página que se abre en la web de la red (su feed). */
     val web: String,
+    /** Dominios que se quedan dentro de la web de la red; el resto de enlaces se abre afuera. */
+    val hosts: List<String>,
     val videoLabel: String,
     val defaultWeight: Int,
-    val demoUnread: Int,
-    val demoTabs: List<String>,
 ) {
-    THREADS("th", "Threads", 0xFFECEFF4, 0xFF242933, 500, false, false, "com.instagram.barcelona", "https://www.threads.com", "Threads", 22, 24, listOf("Para ti", "Siguiendo", "Diseño", "Tecnología")),
-    INSTAGRAM("ig", "Instagram", 0xFFB48EAD, 0xFF242933, 2200, false, true, "com.instagram.android", "https://www.instagram.com", "Reels · Instagram", 20, 31, listOf("Inicio", "Siguiendo", "Favoritos", "Reels")),
-    X("x", "X", 0xFF5B677F, 0xFFECEFF4, 280, false, false, "com.twitter.android", "https://x.com", "X", 18, 18, listOf("Para ti", "Siguiendo", "Lista · Dev", "Lista · Bogotá")),
-    BLUESKY("bs", "Bluesky", 0xFF88C0D0, 0xFF242933, 300, false, false, "xyz.blueskyweb.app", "https://bsky.app", "Bluesky", 16, 12, listOf("Siguiendo", "Descubrir", "Ciencia", "Developers", "Arte")),
-    TIKTOK("tt", "TikTok", 0xFFEBCB8B, 0xFF242933, 2200, true, true, "com.zhiliaoapp.musically", "https://www.tiktok.com", "TikTok", 14, 27, listOf("Para ti", "Siguiendo", "Amigos", "Explorar")),
-    YOUTUBE("yt", "YouTube", 0xFFD08770, 0xFF242933, 5000, true, true, "com.google.android.youtube", "https://www.youtube.com", "Shorts · YouTube", 10, 16, listOf("Suscripciones", "Inicio", "Shorts", "Ver más tarde"));
+    THREADS(
+        "th", "Threads", 0xFFECEFF4, 0xFF242933, Kind.WEB, 500, "com.instagram.barcelona",
+        "https://www.threads.com/", listOf("threads.com", "threads.net", "instagram.com", "facebook.com", "meta.com"), "Threads", 0,
+    ),
+    INSTAGRAM(
+        "ig", "Instagram", 0xFFB48EAD, 0xFF242933, Kind.WEB, 2200, "com.instagram.android",
+        "https://www.instagram.com/", listOf("instagram.com", "facebook.com", "meta.com"), "Reels · Instagram", 0,
+    ),
+    X(
+        "x", "X", 0xFF5B677F, 0xFFECEFF4, Kind.WEB, 280, "com.twitter.android",
+        "https://x.com/home", listOf("x.com", "twitter.com"), "X", 0,
+    ),
+    BLUESKY(
+        "bs", "Bluesky", 0xFF88C0D0, 0xFF242933, Kind.API, 300, "xyz.blueskyweb.app",
+        "https://bsky.app", listOf("bsky.app"), "Bluesky", 55,
+    ),
+    TIKTOK(
+        "tt", "TikTok", 0xFFEBCB8B, 0xFF242933, Kind.WEB, 2200, "com.zhiliaoapp.musically",
+        "https://www.tiktok.com/", listOf("tiktok.com", "tiktokv.com"), "TikTok", 0,
+    ),
+    YOUTUBE(
+        "yt", "YouTube", 0xFFD08770, 0xFF242933, Kind.API, 10000, "com.google.android.youtube",
+        "https://www.youtube.com", listOf("youtube.com"), "Shorts · YouTube", 45,
+    );
+
+    val isWeb: Boolean get() = kind == Kind.WEB
+    val isApi: Boolean get() = kind == Kind.API
+
+    /** Dominio corto para mostrar («threads.com»). */
+    val domain: String get() = web.removePrefix("https://").removePrefix("www.").substringBefore('/')
+
+    /** Búsqueda dentro de la web de la red. */
+    fun searchUrl(q: String): String = when (this) {
+        THREADS -> "https://www.threads.com/search?q=${enc(q)}&serp_type=default"
+        INSTAGRAM -> "https://www.instagram.com/explore/search/keyword/?q=${enc(q)}"
+        X -> "https://x.com/search?q=${enc(q)}&src=typed_query"
+        TIKTOK -> "https://www.tiktok.com/search?q=${enc(q)}"
+        BLUESKY -> "https://bsky.app/search?q=${enc(q)}"
+        YOUTUBE -> "https://www.youtube.com/results?search_query=${enc(q)}"
+    }
+
+    /** Editor de la red con el texto ya puesto (sus «web intents» oficiales); null si no tiene. */
+    fun composeUrl(text: String): String? = when (this) {
+        THREADS -> "https://www.threads.com/intent/post?text=${enc(text)}"
+        X -> "https://x.com/intent/tweet?text=${enc(text)}"
+        else -> null
+    }
 
     companion object {
         fun fromMono(m: String?): Network? = entries.firstOrNull { it.mono == m }
+        val apis: List<Network> get() = entries.filter { it.isApi }
+        val webs: List<Network> get() = entries.filter { it.isWeb }
     }
 }
 
-/** Ilustraciones dibujadas en código para el contenido de demostración (no hay fotos reales de nadie). */
+/** Ilustraciones dibujadas en código (para las capturas de prueba y miniaturas que faltan). */
 enum class Art { LANDSCAPE, MOON, MAP, CALENDAR, SCHEDULE, WAVEFORM, PEN, PHONE }
 
 data class Palette(val sky: Long, val sun: Long, val hill1: Long, val hill2: Long, val ground: Long = hill2)
@@ -53,6 +106,8 @@ sealed interface Media {
         val duration: String? = null,
         val vertical: Boolean = true,
         val progress: Float = 0f,
+        /** Id del video de YouTube: se reproduce con su reproductor oficial (embed). */
+        val youtubeId: String? = null,
     ) : Media
     data class Link(val url: String, val title: String, val domain: String, val cover: Picture? = null) : Media
     data class Quote(val author: Author, val text: String) : Media
@@ -162,11 +217,12 @@ data class MixSettings(
     val dedupe: Boolean = true,
     val hideReposts: Boolean = false,
     val blurSensitive: Boolean = true,
-    val hideSponsored: Boolean = true,
-    val demoMode: Boolean = true,
     val customFeeds: List<CustomFeed> = CustomFeed.defaults,
-    val recents: List<String> = listOf("zen browser", "tema nord", "jetpack compose", "mapas de fantasía"),
-    val hiddenColumns: Set<Network> = setOf(Network.YOUTUBE),
+    val recents: List<String> = emptyList(),
+    /** Redes que no se muestran como columna en tablet. */
+    val hiddenColumns: Set<Network> = emptySet(),
+    /** Webs abiertas en modo escritorio (útil si la versión móvil insiste en mandarte a la app). */
+    val desktopWeb: Set<Network> = emptySet(),
     val saved: Set<String> = emptySet(),
     val affinity: Map<String, Int> = emptyMap(),
 )

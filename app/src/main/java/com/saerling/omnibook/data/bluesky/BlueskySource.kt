@@ -37,12 +37,11 @@ import java.time.OffsetDateTime
 /** Bluesky de verdad: tu timeline, tus feeds fijados, búsqueda, notificaciones y publicar. */
 class BlueskySource(private val api: BlueskyClient) : SocialSource {
     override val network: Network = Network.BLUESKY
-    override val isDemo: Boolean = false
 
     @Volatile
     private var tabsCache: List<FeedTab>? = null
 
-    fun clearCache() {
+    override fun clearCache() {
         tabsCache = null
     }
 
@@ -325,7 +324,8 @@ class BlueskySource(private val api: BlueskyClient) : SocialSource {
         }
     }
 
-    override suspend fun follow(did: String): Boolean {
+    override suspend fun follow(id: String): Boolean {
+        val did = id
         api.createRecord("app.bsky.graph.follow", buildJsonObject {
             put("\$type", "app.bsky.graph.follow")
             put("subject", did)

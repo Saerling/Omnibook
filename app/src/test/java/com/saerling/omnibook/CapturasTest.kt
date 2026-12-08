@@ -10,8 +10,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.saerling.omnibook.data.Network
 import com.saerling.omnibook.ui.AppContent
-import com.saerling.omnibook.ui.DemoState
+import com.saerling.omnibook.ui.AppState
 import com.saerling.omnibook.ui.NoActions
 import com.saerling.omnibook.ui.Overlay
 import com.saerling.omnibook.ui.Tab
@@ -25,8 +26,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Una captura de cada pantalla con el contenido de demostración, sin red ni disco.
- * GitHub Actions las sube como el artefacto «capturas» (salen en app/build/capturas).
+ * Una captura de cada pantalla con los datos de [Muestra] (sin red ni cuentas reales).
+ * GitHub Actions las publica en la rama «capturas». Las webs de Threads, Instagram, X y
+ * TikTok salen vacías aquí: en las pruebas no hay navegador de verdad.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -34,7 +36,7 @@ import org.robolectric.annotation.GraphicsMode
 class CapturasTest {
     @get:Rule val rule = createComposeRule()
 
-    private val state = DemoState.build()
+    private val state = Muestra.estado()
 
     private fun capturar(nombre: String, accion: (() -> Unit)? = null, contenido: @Composable () -> Unit) {
         rule.mainClock.autoAdvance = false
@@ -54,7 +56,18 @@ class CapturasTest {
 
     @Test fun inicio() = capturar("01-inicio") { AppContent(state, NoActions) }
 
+    /** La primera vez, sin ninguna cuenta conectada. */
+    @Test fun bienvenida() = capturar("01b-bienvenida") { AppContent(AppState(), NoActions) }
+
     @Test fun redes() = capturar("02-redes") { AppContent(state, NoActions, startTab = Tab.NETWORKS) }
+
+    @Test fun redesYouTube() = capturar("02b-redes-youtube") {
+        AppContent(state, NoActions, startTab = Tab.NETWORKS, startNetwork = Network.YOUTUBE)
+    }
+
+    @Test fun redesThreads() = capturar("02c-redes-threads") {
+        AppContent(state, NoActions, startTab = Tab.NETWORKS, startNetwork = Network.THREADS)
+    }
 
     @Test fun videos() = capturar("03-videos") { AppContent(state, NoActions, startTab = Tab.VIDEOS) }
 
@@ -66,7 +79,7 @@ class CapturasTest {
         AppContent(
             state,
             NoActions,
-            startOverlay = Overlay.Publish("Probando omnibook: todas mis redes en un solo feed, con un dock como el de macOS y colores Nord."),
+            startOverlay = Overlay.Publish("Probando omnibook: todas mis redes en un solo lugar, con un dock como el de macOS y colores Nord."),
         )
     }
 
@@ -78,7 +91,7 @@ class CapturasTest {
     fun mezclaCompleta() = capturar("07b-mezcla-completa") { AppContent(state, NoActions, startOverlay = Overlay.Mix) }
 
     @Test fun conectarBluesky() = capturar("09-conectar-bluesky", { rule.onNodeWithText("Conectar Bluesky").performClick() }) {
-        AppContent(state, NoActions, startOverlay = Overlay.Mix)
+        AppContent(state.copy(account = null), NoActions, startOverlay = Overlay.Mix)
     }
 
     @Test

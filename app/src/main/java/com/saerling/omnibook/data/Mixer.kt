@@ -73,7 +73,7 @@ object Mixer {
         now: Long,
     ): List<Post> {
         var all = pools.filterKeys { it in sources && it in s.enabled && (s.weights[it] ?: 0) > 0 }.values.flatten()
-        all = all.filter { p -> (!s.hideReposts || p.repostedBy == null) && (!s.hideSponsored || !p.sponsored) }
+        all = all.filter { p -> (!s.hideReposts || p.repostedBy == null) && !p.sponsored }
         all = when (filter) {
             FeedFilter.All -> all
             FeedFilter.Following -> all.filter { it.following }
@@ -96,7 +96,7 @@ object Mixer {
         val current = HashMap<Network, Int>()
         val out = ArrayList<Post>(posts.size)
         while (true) {
-            val active = queues.filterValues { it.isNotEmpty() }.keys
+            val active = queues.filterValues { it.isNotEmpty() }.keys.sortedBy { it.ordinal }
             if (active.isEmpty()) break
             val total = active.sumOf { max(1, weights[it] ?: 1) }
             var best: Network? = null

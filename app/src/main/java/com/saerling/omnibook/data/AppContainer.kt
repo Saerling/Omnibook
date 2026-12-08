@@ -3,25 +3,41 @@ package com.saerling.omnibook.data
 import android.content.Context
 import com.saerling.omnibook.data.bluesky.BlueskyClient
 import com.saerling.omnibook.data.bluesky.BlueskySource
-import com.saerling.omnibook.data.demo.DemoData
+import com.saerling.omnibook.data.youtube.YouTubeAuth
+import com.saerling.omnibook.data.youtube.YouTubeClient
+import com.saerling.omnibook.data.youtube.YouTubeSource
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 
-/** Conecta las piezas: ajustes, sesión de Bluesky y la fuente de cada red. */
+/** Conecta las piezas: ajustes, cuentas y la fuente de cada red que entra por API. */
 class AppContainer(context: Context) {
     val app: Context = context.applicationContext
     val settings = SettingsStore(app)
     val sessions = SessionStore(app)
     val bluesky = BlueskyClient(sessions)
-    val demo = DemoData()
     val blueskySource = BlueskySource(bluesky)
-    private val demoSources = Network.entries.associateWith { DemoSource(it, demo) }
+    val youtubeStore = YouTubeStore(app)
+    val youtubeAuth = YouTubeAuth(app)
+    val youtube = YouTubeClient(youtubeAuth)
+    val youtubeSource = YouTubeSource(youtube)
 
-    /** Bluesky es real cuando hay sesión; el resto de redes funciona en modo demostración. */
-    fun isReal(n: Network): Boolean = n == Network.BLUESKY && bluesky.session != null
+    @Volatile
+    var youtubeConnected: Boolean = false
 
-    fun source(n: Network): SocialSource = if (isReal(n)) blueskySource else demoSources.getValue(n)
+    fun isConnected(n: Network): Boolean = when (n) {
+        Network.BLUESKY -> bluesky.session != null
+        Network.YOUTUBE -> youtubeConnected
+        else -> false
+    }
+
+    /** La fuente de una red conectada por API; null para las que se ven en su web. */
+    fun source(n: Network): SocialSource? = when {
+        !isConnected(n) -> null
+        n == Network.BLUESKY -> blueskySource
+        n == Network.YOUTUBE -> youtubeSource
+        else -> null
+    }
 
     suspend fun publish(
         text: String,
@@ -30,7 +46,12 @@ class AppContainer(context: Context) {
         replyTo: PostRef?,
     ): List<Pair<Network, Result<String>>> = coroutineScope {
         targets.map { n ->
-            async { n to runCatching { source(n).publish(text, images, if (isReal(n)) replyTo else null) } }
+            async {
+                n to runCatching {
+                    val s = source(n) ?: error("${n.label} no está conectada.")
+                    s.publish(text, images, replyTo)
+                }
+            }
         }.awaitAll()
     }
 }

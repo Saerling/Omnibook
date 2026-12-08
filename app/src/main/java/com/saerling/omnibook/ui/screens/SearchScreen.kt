@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -63,8 +62,6 @@ import com.saerling.omnibook.data.Mixer
 import com.saerling.omnibook.data.Network
 import com.saerling.omnibook.data.Person
 import com.saerling.omnibook.data.Post
-import com.saerling.omnibook.data.Trend
-import com.saerling.omnibook.data.demo.DemoData
 import com.saerling.omnibook.ui.Actions
 import com.saerling.omnibook.ui.AppState
 import com.saerling.omnibook.ui.Nav
@@ -214,7 +211,11 @@ fun SearchScreen(state: AppState, actions: Actions, nav: Nav) {
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(
-            subtitle = if (state.search.loading && hasQ) "buscando en ${visible.size} redes…" else "en tus ${visible.size} redes a la vez",
+            subtitle = when {
+                state.search.loading && hasQ -> "buscando…"
+                visible.isEmpty() -> "en la web de cada red"
+                else -> "en ${visible.joinToString(" y ") { it.label }} a la vez, y en la web de las demás"
+            },
             title = { TitleText("Buscar") },
         )
         SearchField(
@@ -248,8 +249,28 @@ fun SearchScreen(state: AppState, actions: Actions, nav: Nav) {
             contentPadding = PaddingValues(top = 14.dp, bottom = 128.dp + navBottom),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (visible.isEmpty()) {
-                item(key = "sin-redes") { EmptyState("Conecta Bluesky o activa el modo demostración en Mezcla.", "Abrir Mezcla") { nav.openMix() } }
+            if (hasQ) {
+                item(key = "en-la-web") {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        SectionTitle("Buscar «${text.trim()}» en su web", Modifier.padding(start = 2.dp, bottom = 2.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Network.webs.forEach { n ->
+                                WebSearchChip(n) {
+                                    actions.addRecent(text)
+                                    nav.openWeb(n, n.searchUrl(text.trim()))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (visible.isEmpty() && !hasQ) {
+                item(key = "sin-redes") {
+                    EmptyState(
+                        "Escribe algo para buscarlo en Threads, Instagram, X y TikTok. Si conectas Bluesky o YouTube, sus resultados salen aquí mismo.",
+                        null,
+                    ) {}
+                }
             }
             if (!hasQ) {
                 if (state.settings.recents.isNotEmpty()) {
@@ -259,14 +280,6 @@ fun SearchScreen(state: AppState, actions: Actions, nav: Nav) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 state.settings.recents.forEach { r -> RecentChip(r) { go(r) } }
                             }
-                        }
-                    }
-                }
-                if (state.settings.demoMode) {
-                    item(key = "tendencias") {
-                        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-                            SectionTitle("Tendencias en tus redes", Modifier.padding(start = 2.dp, bottom = 4.dp))
-                            DemoData.trends.forEachIndexed { i, t -> TrendRow(i + 1, t) { go(t.label.lowercase()) } }
                         }
                     }
                 }
@@ -281,8 +294,7 @@ fun SearchScreen(state: AppState, actions: Actions, nav: Nav) {
                         ) {
                             people.forEach { p ->
                                 PersonCard(p) {
-                                    val url = p.url
-                                    if (url != null) actions.openUrl(url) else actions.toast("Perfil de ejemplo (modo demostración)")
+                                    p.url?.let { actions.openUrl(it) }
                                 }
                             }
                         }
@@ -342,24 +354,19 @@ private fun RecentChip(label: String, onClick: () -> Unit) {
     }
 }
 
+/** «Buscar en Threads»: abre la búsqueda de esa red en su web, dentro de la app. */
 @Composable
-private fun TrendRow(rank: Int, t: Trend, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 58.dp)
-            .bottomLine()
-            .clickable(role = Role.Button, onClickLabel = "Buscar ${t.label}", onClick = onClick)
-            .padding(horizontal = 2.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("$rank", style = Ty.meta.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium), modifier = Modifier.width(18.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(t.label, style = Ty.name.copy(fontSize = 14.5.sp, lineHeight = 19.sp))
-            Text(t.meta, style = Ty.meta)
+private fun WebSearchChip(n: Network, onClick: () -> Unit) {
+    Box(Modifier.height(44.dp).clickable(role = Role.Button, onClickLabel = "Buscar en ${n.label}", onClick = onClick), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.clip(RoundedCornerShape(14.dp)).background(Nord.Surface).padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            NetBadge(n, size = 20.dp, corner = 6.dp)
+            Text(n.label, style = Ty.label, maxLines = 1)
+            Icon(Ic.External, null, tint = Nord.Muted, modifier = Modifier.size(12.dp))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { t.networks.forEach { NetBadge(it) } }
     }
 }
 

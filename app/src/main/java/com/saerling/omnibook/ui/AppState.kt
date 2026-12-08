@@ -1,22 +1,23 @@
 package com.saerling.omnibook.ui
 
+import android.app.PendingIntent
+import android.content.Intent
 import android.net.Uri
 import com.saerling.omnibook.data.ActivityItem
 import com.saerling.omnibook.data.Author
 import com.saerling.omnibook.data.FeedOrder
 import com.saerling.omnibook.data.FeedTab
 import com.saerling.omnibook.data.MixSettings
-import com.saerling.omnibook.data.Mixer
 import com.saerling.omnibook.data.Network
 import com.saerling.omnibook.data.Person
 import com.saerling.omnibook.data.Post
 import com.saerling.omnibook.data.PostRef
-import com.saerling.omnibook.data.demo.DemoData
+import com.saerling.omnibook.data.YouTubeAccount
 
 data class BskyAccount(val did: String, val handle: String, val displayName: String?, val avatar: String?)
 
 data class SearchState(
-    val query: String = "zen browser",
+    val query: String = "",
     val loading: Boolean = false,
     val people: List<Person> = emptyList(),
     val posts: List<Post> = emptyList(),
@@ -25,6 +26,10 @@ data class SearchState(
 data class AppState(
     val settings: MixSettings = MixSettings(),
     val account: BskyAccount? = null,
+    val youtube: YouTubeAccount? = null,
+    val youtubeBusy: Boolean = false,
+    /** Cuando Google necesita mostrar su pantalla de permiso para YouTube. */
+    val youtubeConsent: PendingIntent? = null,
     val pools: Map<Network, List<Post>> = emptyMap(),
     val loading: Boolean = false,
     val errors: Map<Network, String> = emptyMap(),
@@ -42,20 +47,22 @@ data class AppState(
     val loginError: String? = null,
 )
 
-fun AppState.isReal(n: Network): Boolean = n == Network.BLUESKY && account != null
-fun AppState.isDemo(n: Network): Boolean = !isReal(n)
-fun AppState.visible(): List<Network> = Network.entries.filter { isReal(it) || settings.demoMode }
-fun AppState.unread(n: Network): Int = when {
-    n in seen -> 0
-    isReal(n) -> (pools[n]?.size ?: 0).coerceAtMost(99)
-    else -> n.demoUnread
+/** Bluesky o YouTube con cuenta conectada. Las redes web no cuentan: se ven en su propia web. */
+fun AppState.isConnected(n: Network): Boolean = when (n) {
+    Network.BLUESKY -> account != null
+    Network.YOUTUBE -> youtube != null
+    else -> false
 }
+
+/** Las redes que aportan publicaciones a Omnibook (feed mezclado, búsqueda, actividad). */
+fun AppState.visible(): List<Network> = Network.apis.filter { isConnected(it) }
+fun AppState.unread(n: Network): Int = if (n in seen || !isConnected(n)) 0 else (pools[n]?.size ?: 0).coerceAtMost(99)
 fun AppState.totalUnread(): Int = visible().sumOf { unread(it) }
 fun AppState.hasNewActivity(): Boolean = !activityRead && activity.any { it.isNew }
 fun AppState.isSaved(p: Post): Boolean = p.id in settings.saved
 fun tabKey(n: Network, tabId: String?): String = "${n.mono}|${tabId ?: ""}"
 
-/** Videos verticales de todas las redes visibles (TikTok, Reels, Shorts y los videos de Bluesky). */
+/** Videos para la pestaña Videos: los de Bluesky y los Shorts de tus suscripciones de YouTube. */
 fun AppState.videos(): List<Post> = visible()
     .flatMap { pools[it].orEmpty() }
     .filter { p -> val v = p.video; v != null && (v.vertical || p.network == Network.BLUESKY) }
@@ -63,7 +70,7 @@ fun AppState.videos(): List<Post> = visible()
 
 enum class Tab(val label: String) { HOME("Inicio"), NETWORKS("Redes"), VIDEOS("Videos"), SEARCH("Buscar"), ACTIVITY("Actividad") }
 
-enum class Pref { DEDUPE, HIDE_REPOSTS, BLUR, HIDE_SPONSORED, DEMO }
+enum class Pref { DEDUPE, HIDE_REPOSTS, BLUR }
 
 data class ReplyTarget(val ref: PostRef?, val network: Network, val who: String, val text: String)
 
@@ -82,6 +89,8 @@ class Nav(
     val openVideos: (String?) -> Unit = {},
     val goTab: (Tab) -> Unit = {},
     val openLogin: () -> Unit = {},
+    /** Abre la web de una red dentro de la app (en Redes), opcionalmente en una dirección dada. */
+    val openWeb: (Network, String?) -> Unit = { _, _ -> },
 )
 
 /** Todo lo que la interfaz le pide a la app. Las pruebas de capturas usan [NoActions]. */
@@ -111,29 +120,15 @@ interface Actions {
     fun addCustomFeed(name: String, keywords: List<String>) {}
     fun removeCustomFeed(id: String) {}
     fun setColumnHidden(n: Network, hidden: Boolean) {}
+    fun setDesktopWeb(n: Network, on: Boolean) {}
     fun login(handle: String, password: String) {}
     fun logout() {}
+    fun connectYouTube() {}
+    fun youTubeConsentResult(data: Intent?) {}
+    fun consumeYouTubeConsent() {}
+    fun disconnectYouTube() {}
     fun toast(msg: String) {}
     fun consumeToast() {}
 }
 
 object NoActions : Actions
-
-/** Estado completo de demostración, armado sin red ni disco (para las capturas). */
-object DemoState {
-    fun build(now: Long = System.currentTimeMillis()): AppState {
-        val d = DemoData(now)
-        val pools = Network.entries.associateWith { d.posts(it) }
-        val tabs = Network.entries.associateWith { d.tabs(it) }
-        val tabFeeds = Network.entries.associate { n -> tabKey(n, tabs.getValue(n).first().id) to d.posts(n) }
-        val activity = Mixer.groupActivity(Network.entries.flatMap { d.activity(it) })
-        val found = d.searchAll("zen browser")
-        return AppState(
-            pools = pools,
-            tabs = tabs,
-            tabFeeds = tabFeeds,
-            activity = activity,
-            search = SearchState("zen browser", false, found.people, found.posts),
-        )
-    }
-}

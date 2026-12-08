@@ -1,6 +1,7 @@
 package com.saerling.omnibook.ui.screens
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -81,11 +82,13 @@ import com.saerling.omnibook.ui.components.NetBadge
 import com.saerling.omnibook.ui.components.NordSwitch
 import com.saerling.omnibook.ui.components.SectionTitle
 import com.saerling.omnibook.ui.components.Spanish
-import com.saerling.omnibook.ui.isReal
+import com.saerling.omnibook.ui.isConnected
+import com.saerling.omnibook.ui.components.LinkText
+import com.saerling.omnibook.ui.web.LocalWebViews
+import com.saerling.omnibook.ui.web.WebPane
 import com.saerling.omnibook.ui.theme.Ic
 import com.saerling.omnibook.ui.theme.Nord
 import com.saerling.omnibook.ui.theme.Ty
-import com.saerling.omnibook.ui.visible
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -126,19 +129,26 @@ fun ComposeScreen(
     onClose: () -> Unit,
     onSeeFeed: () -> Unit,
 ) {
-    val visible = state.visible()
+    // Bluesky publica directo (si está conectada); Threads y X abren su editor con el texto puesto.
+    val choices: List<Network> = if (reply != null) {
+        listOf(reply.network)
+    } else {
+        buildList {
+            if (state.isConnected(Network.BLUESKY)) add(Network.BLUESKY)
+            add(Network.THREADS)
+            add(Network.X)
+        }
+    }
     // El cursor arranca al final (importa cuando el texto llega desde «Compartir»).
     var draft by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(initialText, TextRange(initialText.length)))
     }
     val text = draft.text
     var images by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var targets by rememberSaveable {
-        mutableStateOf(
-            if (reply != null) listOf(reply.network.mono)
-            else visible.filter { !it.videoOnly && !it.needsMedia }.map { it.mono },
-        )
-    }
+    // Por defecto, lo que se publica directo; Threads y X se suman tocándolas.
+    var targets by rememberSaveable { mutableStateOf(choices.filter { it.isApi }.ifEmpty { choices.take(1) }.map { it.mono }) }
+    var webStep by remember { mutableStateOf<Network?>(null) }
+    var webDone by remember { mutableStateOf(setOf<Network>()) }
     var scheduleAt by rememberSaveable { mutableStateOf<Long?>(null) }
     var picking by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -153,7 +163,9 @@ fun ComposeScreen(
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
-    val on = visible.filter { it.mono in targets && !it.videoOnly }
+    val on = choices.filter { it.mono in targets }
+    val apiTargets = on.filter { it.isApi }
+    val webTargets = on.filter { it.isWeb }
     val len = remember(text) { RichText.graphemes(text.trim()) }
     val limits = remember(text, on) {
         on.map { n ->
@@ -169,12 +181,15 @@ fun ComposeScreen(
                 (len.toFloat() / n.charLimit).coerceIn(0f, 1f),
                 color,
                 if (over || warn) color else Nord.Muted,
-                if (over) "hilo de ${RichText.threadSize(text, n.charLimit)}" else "$len/${n.charLimit}",
+                when {
+                    !over -> "$len/${n.charLimit}"
+                    n.isApi -> "hilo de ${RichText.threadSize(text, n.charLimit)}"
+                    else -> "pasa el límite"
+                },
             )
         }
     }
-    val igBlock = on.any { it.needsMedia } && images.isEmpty()
-    val cannot = on.isEmpty() || (text.isBlank() && images.isEmpty()) || igBlock || busy || result != null
+    val cannot = on.isEmpty() || text.isBlank() && (images.isEmpty() || webTargets.isNotEmpty()) || busy || result != null
     val pubLabel = when {
         busy -> "Enviando…"
         scheduleAt != null -> "Programar"
@@ -187,8 +202,15 @@ fun ComposeScreen(
 
     fun publish() {
         if (cannot) return
+        webDone = emptySet()
+        if (apiTargets.isEmpty()) {
+            // Solo Threads o X: se abre de una su editor con el texto.
+            result = "Termina en el editor de " + webTargets.joinToString(" y ") { it.label }
+            webStep = webTargets.firstOrNull()
+            return
+        }
         busy = true
-        actions.publish(PublishRequest(text.trim(), images.map { Uri.parse(it) }, on, scheduleAt, reply)) { msg ->
+        actions.publish(PublishRequest(text.trim(), images.map { Uri.parse(it) }, apiTargets, scheduleAt, reply)) { msg ->
             busy = false
             result = msg
         }
@@ -267,7 +289,7 @@ fun ComposeScreen(
                     InitialAvatar(meInitial, 0xFF4C566A, acc?.avatar, 40.dp)
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "$meName · ${on.size} ${if (on.size == 1) "cuenta" else "cuentas"}",
+                            "$meName · ${on.size} ${if (on.size == 1) "red" else "redes"}",
                             style = Ty.name.copy(fontSize = 13.5.sp),
                             maxLines = 1,
                         )
@@ -348,24 +370,22 @@ fun ComposeScreen(
                     Text("$len car.", style = Ty.meta.copy(fontWeight = FontWeight.Medium))
                 }
 
-                SectionTitle("Publicar en", Modifier.padding(start = 2.dp, top = 16.dp, bottom = 8.dp))
-                if (visible.isEmpty()) {
-                    Text("Conecta Bluesky o activa el modo demostración en Mezcla.", style = Ty.small)
-                }
+                SectionTitle(if (reply != null) "Responder en" else "Publicar en", Modifier.padding(start = 2.dp, top = 16.dp, bottom = 8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    visible.chunked(3).forEach { row ->
+                    choices.chunked(3).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { n ->
-                                val enabled = !n.videoOnly && (reply == null || n == reply.network)
+                                val enabled = reply == null
                                 val hint = when {
-                                    n.videoOnly -> "solo video"
-                                    n.needsMedia -> "con imagen"
-                                    state.isReal(n) -> "${n.charLimit} car."
-                                    else -> "${n.charLimit} · demo"
+                                    n == Network.YOUTUBE -> "comentario"
+                                    n.isApi -> "${n.charLimit} car. · directo"
+                                    else -> "${n.charLimit} · su editor"
                                 }
-                                TargetTile(n, n in on, enabled, hint, Modifier.weight(1f)) {
-                                    targets = if (n.mono in targets) targets - n.mono else targets + n.mono
-                                    result = null
+                                TargetTile(n, n in on, enabled || n in on, hint, Modifier.weight(1f)) {
+                                    if (enabled) {
+                                        targets = if (n.mono in targets) targets - n.mono else targets + n.mono
+                                        result = null
+                                    }
                                 }
                             }
                             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -378,18 +398,24 @@ fun ComposeScreen(
                     limits.forEach { l -> LimitRow(l) }
                 }
 
-                if (igBlock) {
+                if (webTargets.isNotEmpty()) {
                     Row(
-                        Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Nord.Yellow.copy(alpha = 0.10f)).padding(horizontal = 12.dp, vertical = 10.dp),
+                        Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Nord.Frost.copy(alpha = 0.08f)).padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Ic.Info, null, tint = Nord.Yellow, modifier = Modifier.padding(top = 1.dp).size(15.dp))
-                        Text("Instagram necesita una imagen. Agrégala o quítalo de la lista.", style = Ty.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Nord.Yellow))
+                        Icon(Ic.Info, null, tint = Nord.Frost, modifier = Modifier.padding(top = 1.dp).size(15.dp))
+                        Text(
+                            webTargets.joinToString(" y ") { it.label } +
+                                " no dejan publicar desde otras apps: al tocar Publicar se abre su editor con tu texto y ahí confirmas." +
+                                (if (images.isNotEmpty()) " Las fotos se agregan allá." else "") +
+                                (if (scheduleAt != null) " Programar solo aplica a Bluesky." else ""),
+                            style = Ty.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Nord.Snow3),
+                        )
                     }
                 }
 
                 val at = scheduleAt
-                Row(
+                if (apiTargets.any { it == Network.BLUESKY }) Row(
                     Modifier
                         .padding(top = 16.dp)
                         .fillMaxWidth()
@@ -437,13 +463,53 @@ fun ComposeScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(Ic.Check, null, tint = Nord.Frost, modifier = Modifier.size(16.dp))
-                Text(msg, style = Ty.bodySmall.copy(color = Nord.Snow), modifier = Modifier.weight(1f).padding(vertical = 8.dp))
-                Box(
-                    Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onSeeFeed).padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Ver feed", style = Ty.label.copy(color = Nord.Frost, fontWeight = FontWeight.SemiBold))
+                Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(msg, style = Ty.bodySmall.copy(color = Nord.Snow))
+                    val pending = webTargets.filter { it !in webDone }
+                    if (pending.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            pending.forEach { n -> LinkText("Seguir en ${n.label}", Ic.ArrowRight) { webStep = n } }
+                        }
+                    }
                 }
+                if (apiTargets.isNotEmpty()) {
+                    Box(
+                        Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onSeeFeed).padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("Ver feed", style = Ty.label.copy(color = Nord.Frost, fontWeight = FontWeight.SemiBold))
+                    }
+                }
+            }
+        }
+
+        // El editor oficial de Threads o X, con tu texto, encima de la hoja.
+        val step = webStep
+        if (step != null) {
+            val web = LocalWebViews.current
+            LaunchedEffect(step) { step.composeUrl(text.trim())?.let { web?.load(step, it) } }
+            BackHandler { webStep = null }
+            Column(Modifier.fillMaxSize().background(Nord.Bg).statusBarsPadding().windowInsetsPadding(bottomInsets)) {
+                Row(
+                    Modifier.fillMaxWidth().height(52.dp).padding(start = 14.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    NetBadge(step, size = 22.dp, corner = 6.dp)
+                    Text("Publicar en ${step.label}", style = Ty.title.copy(fontSize = 16.sp), modifier = Modifier.weight(1f))
+                    Box(
+                        Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) {
+                            val done = webDone + step
+                            webDone = done
+                            // Si también elegiste la otra red, sigue su editor.
+                            webStep = webTargets.firstOrNull { it !in done }
+                        }.padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("Listo", style = Ty.label.copy(color = Nord.Frost, fontWeight = FontWeight.SemiBold))
+                    }
+                }
+                WebPane(step, Modifier.weight(1f).fillMaxWidth())
             }
         }
     }

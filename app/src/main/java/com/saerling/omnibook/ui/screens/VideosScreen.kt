@@ -12,6 +12,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,6 +52,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,15 +70,18 @@ import com.saerling.omnibook.ui.AppState
 import com.saerling.omnibook.ui.Nav
 import com.saerling.omnibook.ui.Tab
 import com.saerling.omnibook.ui.components.IconBtn
+import com.saerling.omnibook.ui.components.LinkText
 import com.saerling.omnibook.ui.components.InitialAvatar
 import com.saerling.omnibook.ui.components.NetBadge
 import com.saerling.omnibook.ui.components.Pic
 import com.saerling.omnibook.ui.components.PlayBadge
+import com.saerling.omnibook.ui.components.YouTubePlayer
 import com.saerling.omnibook.ui.components.FollowPill
 import com.saerling.omnibook.ui.components.ago
 import com.saerling.omnibook.ui.components.fmt
 import com.saerling.omnibook.ui.components.glass
-import com.saerling.omnibook.ui.isReal
+import com.saerling.omnibook.ui.isConnected
+import com.saerling.omnibook.ui.visible
 import com.saerling.omnibook.ui.isSaved
 import com.saerling.omnibook.ui.theme.Ic
 import com.saerling.omnibook.ui.theme.Nord
@@ -86,7 +94,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun VideosScreen(state: AppState, actions: Actions, nav: Nav, startId: String?) {
-    val all = remember(state.pools, state.settings, state.account) { state.videos() }
+    val all = remember(state.pools, state.settings, state.account, state.youtube) { state.videos() }
     var filter by rememberSaveable { mutableStateOf("all") }
     val firstFilter = remember { filter }
     val list = remember(all, filter) { all.filter { filter == "all" || it.network.mono == filter } }
@@ -107,34 +115,50 @@ fun VideosScreen(state: AppState, actions: Actions, nav: Nav, startId: String?) 
 
     val filters = buildList {
         add("all" to "Todo")
-        add("tt" to "TikTok")
-        add("ig" to "Reels")
-        add("yt" to "Shorts")
-        if (state.isReal(Network.BLUESKY)) add("bs" to "Bluesky")
+        if (state.isConnected(Network.BLUESKY)) add("bs" to "Bluesky")
+        if (state.isConnected(Network.YOUTUBE)) add("yt" to "Shorts")
     }
+    val youtube = current?.video?.youtubeId != null
 
     Box(Modifier.fillMaxSize().background(Nord.Ink)) {
         if (list.isEmpty()) {
-            Text(
-                "No hay videos con este filtro.",
-                style = Ty.body.copy(color = Nord.Muted),
-                modifier = Modifier.align(Alignment.Center).padding(24.dp),
-            )
+            Column(
+                Modifier.align(Alignment.Center).padding(horizontal = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    if (state.visible().isEmpty()) {
+                        "Aquí salen los videos de Bluesky y los Shorts de tus suscripciones de YouTube. Los de TikTok y los Reels de Instagram están en Redes, en su web."
+                    } else {
+                        "No hay videos con este filtro."
+                    },
+                    style = Ty.body.copy(color = Nord.Muted, fontSize = 14.sp, lineHeight = 20.sp),
+                    textAlign = TextAlign.Center,
+                )
+                if (!state.isConnected(Network.YOUTUBE)) LinkText("Conectar YouTube", Ic.ArrowRight) { actions.connectYouTube() }
+                if (!state.isConnected(Network.BLUESKY)) LinkText("Conectar Bluesky", Ic.ArrowRight) { nav.openLogin() }
+                LinkText("Ver TikTok en Redes", Ic.ArrowRight) { nav.openWeb(Network.TIKTOK, null) }
+            }
         } else {
             VerticalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { list[it].id }) { page ->
                 val p = list[page]
                 val active = page == pager.currentPage
-                VideoPage(
-                    p,
-                    playing = active && playing,
-                    onTap = { playing = !playing },
-                    onProgress = { f, label ->
-                        if (active) {
-                            progress = f
-                            timeLabel = label
-                        }
-                    },
-                )
+                if (p.video?.youtubeId != null) {
+                    YouTubePage(p, active, state, actions)
+                } else {
+                    VideoPage(
+                        p,
+                        playing = active && playing,
+                        onTap = { playing = !playing },
+                        onProgress = { f, label ->
+                            if (active) {
+                                progress = f
+                                timeLabel = label
+                            }
+                        },
+                    )
+                }
             }
         }
 
@@ -206,7 +230,8 @@ fun VideosScreen(state: AppState, actions: Actions, nav: Nav, startId: String?) 
                 VideoAction(Ic.Share, fmt(current.reposts), "Compartir", Nord.Snow) { actions.share(current) }
             }
 
-            Column(
+            // En YouTube el título va debajo del reproductor (no se puede tapar el reproductor oficial).
+            if (!youtube) Column(
                 Modifier
                     .align(Alignment.BottomStart)
                     .navigationBarsPadding()
@@ -282,6 +307,47 @@ private fun VideoAction(icon: ImageVector, count: String?, description: String, 
     }
 }
 
+/**
+ * Un Short de YouTube con su reproductor oficial. Nada de Omnibook queda encima del reproductor
+ * (es una regla de YouTube): los botones van al lado y el título debajo.
+ */
+@Composable
+private fun YouTubePage(p: Post, active: Boolean, state: AppState, actions: Actions) {
+    val v = p.video ?: return
+    val id = v.youtubeId ?: return
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Column(
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(start = 12.dp, end = 84.dp, top = 84.dp, bottom = 104.dp + navBottom),
+    ) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.fillMaxHeight().aspectRatio(9f / 16f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(16.dp))) {
+                Pic(v.cover, Modifier.fillMaxSize())
+                if (active) YouTubePlayer(id, Modifier.fillMaxSize(), loop = true) else PlayBadge(Modifier.align(Alignment.Center), size = 56.dp)
+            }
+        }
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(p.author.name, style = Ty.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            val did = p.author.did
+            if (did != null && !p.following) {
+                FollowPill(p.author.key in state.followed, { actions.follow(p.author, p.network) }, label = "Suscribirme")
+            }
+        }
+        Text(p.text, style = Ty.body.copy(fontSize = 14.sp, lineHeight = 19.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NetBadge(p.network)
+            val views = p.views
+            Text(
+                listOfNotNull(views?.let { "${fmt(it)} vistas" }, ago(p.createdAt)).joinToString(" · "),
+                style = Ty.meta.copy(color = Nord.Snow3),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
 private fun parseDuration(d: String?): Float {
     if (d.isNullOrBlank()) return 30f
     val parts = d.split(':').mapNotNull { it.trim().toIntOrNull() }
@@ -306,7 +372,7 @@ private fun VideoPage(p: Post, playing: Boolean, onTap: () -> Unit, onProgress: 
         if (playlist != null) {
             HlsPlayer(playlist, playing, report, Modifier.fillMaxSize())
         } else {
-            // Los videos de ejemplo no tienen archivo: el avance se simula para que la interfaz se vea viva.
+            // Sin archivo (solo pasa en las capturas de prueba): el avance se simula.
             val total = remember(p.id) { parseDuration(v.duration) }
             var t by remember(p.id) { mutableFloatStateOf(v.progress * total) }
             LaunchedEffect(p.id) { report(t / total, "${clock(t)} / ${v.duration ?: clock(total)}") }

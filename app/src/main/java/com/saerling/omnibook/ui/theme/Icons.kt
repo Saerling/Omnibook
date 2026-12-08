@@ -91,4 +91,6 @@ object Ic {
     val User by lazy { line("cuenta", circlePath(12f, 8f, 3.5f), "M5 20a7 7 0 0 1 14 0") }
     val Trash by lazy { line("borrar", "M5 7h14", "M10 11v6M14 11v6", "M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12", "M9 7V5h6v2") }
     val Logout by lazy { line("salir", "M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3", "M10 17l5-5-5-5", "M15 12H4") }
+    val Refresh by lazy { line("recargar", "M19.5 12a7.5 7.5 0 1 1-2.2-5.3", "M19.5 4.5v4h-4") }
+    val Globe by lazy { line("web", circlePath(12f, 12f, 8.5f), "M3.5 12h17", "M12 3.5c2.4 2.3 3.6 5.2 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.2-3.6-8.5s1.2-6.2 3.6-8.5z") }
 }

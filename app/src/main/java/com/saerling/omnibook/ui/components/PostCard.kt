@@ -125,7 +125,7 @@ private fun Header(post: Post, actions: Actions, showBadge: Boolean, compact: Bo
                 }
                 val extra = if (post.sponsored) " · promocionado" else ""
                 Text(
-                    "${post.author.handle} · ${ago(post.createdAt)}$extra",
+                    listOf(post.author.handle, ago(post.createdAt)).filter { it.isNotBlank() }.joinToString(" · ") + extra,
                     style = if (compact) Ty.metaSmall else Ty.meta,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -185,18 +185,31 @@ private fun PostBody(
         m is Media.Video && !m.vertical -> {
             val title = post.title
             if (title == null && post.text.isNotBlank()) Text(post.text, style = text, modifier = Modifier.padding(bottom = 10.dp))
+            // Los videos de YouTube se reproducen aquí mismo, con su reproductor oficial.
+            val ytId = m.youtubeId
+            var inline by remember(post.id) { mutableStateOf(false) }
             Sensitive(hidden, onReveal) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(onClickLabel = "Reproducir video") { if (m.playlist != null) onVideo(post) else actions.open(post) },
-                ) {
-                    Pic(m.cover, Modifier.fillMaxSize())
-                    PlayBadge(Modifier.align(Alignment.Center))
-                    val d = m.duration
-                    if (d != null) DurationLabel(d, Modifier.align(Alignment.BottomEnd).padding(8.dp))
+                if (ytId != null && inline) {
+                    YouTubePlayer(ytId, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)))
+                } else {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(onClickLabel = "Reproducir video") {
+                                when {
+                                    ytId != null -> inline = true
+                                    m.playlist != null -> onVideo(post)
+                                    else -> actions.open(post)
+                                }
+                            },
+                    ) {
+                        Pic(m.cover, Modifier.fillMaxSize())
+                        PlayBadge(Modifier.align(Alignment.Center))
+                        val d = m.duration
+                        if (d != null) DurationLabel(d, Modifier.align(Alignment.BottomEnd).padding(8.dp))
+                    }
                 }
             }
             if (title != null) Text(title, style = Ty.title, modifier = Modifier.padding(top = 10.dp))

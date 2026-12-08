@@ -60,14 +60,18 @@ import com.saerling.omnibook.ui.theme.Ty
 import com.saerling.omnibook.ui.totalUnread
 import com.saerling.omnibook.ui.unread
 import com.saerling.omnibook.ui.visible
+import com.saerling.omnibook.ui.web.LocalWebViews
+import com.saerling.omnibook.ui.web.WebPane
 
 /** Tablet: la mezcla «Todo» y una columna por red, lado a lado. */
 @Composable
 fun ColumnsScreen(state: AppState, actions: Actions, nav: Nav) {
     val s = state.settings
     val visible = state.visible()
-    val columns = visible.filter { it !in s.hiddenColumns }
-    val hidden = visible.filter { it in s.hiddenColumns }
+    // Columnas: las redes conectadas por API y las webs, menos las que quitaste.
+    val available = visible + Network.webs
+    val columns = available.filter { it !in s.hiddenColumns }
+    val hidden = available.filter { it in s.hiddenColumns }
     var query by rememberSaveable { mutableStateOf("") }
     val all = remember(state.pools, s, visible) {
         Mixer.mix(state.pools, s, visible.toSet(), FeedFilter.All, System.currentTimeMillis())
@@ -124,15 +128,13 @@ fun ColumnsScreen(state: AppState, actions: Actions, nav: Nav) {
             }
         }
 
-        if (visible.isEmpty()) {
-            EmptyState("Conecta Bluesky o activa el modo demostración en Mezcla.", "Abrir Mezcla") { nav.openMix() }
-        } else {
+        run {
             LazyRow(
                 Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                item(key = "todo") {
+                if (visible.isNotEmpty()) item(key = "todo") {
                     FeedColumn(
                         name = "Todo",
                         sub = "mezclado · ${orderLabel(s.order)}",
@@ -146,24 +148,52 @@ fun ColumnsScreen(state: AppState, actions: Actions, nav: Nav) {
                     )
                 }
                 items(columns, key = { it.mono }) { n ->
-                    val tab = state.tabs[n]?.firstOrNull()?.label ?: n.demoTabs.first()
-                    FeedColumn(
-                        name = n.label,
-                        sub = "$tab · ${state.unread(n)} nuevos",
-                        icon = { NetBadge(n, size = 22.dp, corner = 6.dp, fontSize = 9.5.sp) },
-                        posts = state.pools[n].orEmpty(),
-                        state = state,
-                        actions = actions,
-                        nav = nav,
-                        showBadge = false,
-                        onRemove = { actions.setColumnHidden(n, true) },
-                    )
+                    if (n.isWeb) {
+                        WebColumn(n) { actions.setColumnHidden(n, true) }
+                    } else {
+                        val tab = state.tabs[n]?.firstOrNull()?.label ?: if (n == Network.YOUTUBE) "Suscripciones" else "Siguiendo"
+                        FeedColumn(
+                            name = n.label,
+                            sub = "$tab · ${state.unread(n)} nuevos",
+                            icon = { NetBadge(n, size = 22.dp, corner = 6.dp, fontSize = 9.5.sp) },
+                            posts = state.pools[n].orEmpty(),
+                            state = state,
+                            actions = actions,
+                            nav = nav,
+                            showBadge = false,
+                            onRemove = { actions.setColumnHidden(n, true) },
+                        )
+                    }
                 }
                 item(key = "añadir") {
                     AddColumn(hidden.firstOrNull()) { actions.setColumnHidden(it, false) }
                 }
             }
         }
+    }
+}
+
+/** Columna con la web de una red (su feed real, con tu sesión). */
+@Composable
+private fun WebColumn(n: Network, onRemove: () -> Unit) {
+    val web = LocalWebViews.current
+    val shape = RoundedCornerShape(20.dp)
+    Column(Modifier.width(340.dp).fillMaxHeight().clip(shape).background(Nord.Bg).border(1.dp, Nord.Hairline, shape)) {
+        Row(
+            Modifier.fillMaxWidth().height(56.dp).bottomLine(Color(0x12ECEFF4)).padding(start = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            NetBadge(n, size = 22.dp, corner = 6.dp, fontSize = 9.5.sp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(n.label, style = Ty.name)
+                Text("${n.domain} · tu sesión", style = Ty.metaSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconBtn(Ic.ChevronLeft, "Atrás en ${n.label}", { web?.back(n) }, tint = Nord.Muted, iconSize = 16.dp, enabled = web?.canGoBack?.get(n) == true)
+            IconBtn(Ic.Refresh, "Recargar ${n.label}", { web?.reload(n) }, tint = Nord.Muted, iconSize = 16.dp)
+            IconBtn(Ic.Close, "Quitar la columna ${n.label}", onRemove, tint = Nord.Muted, iconSize = 16.dp)
+        }
+        WebPane(n, Modifier.weight(1f).fillMaxWidth().padding(bottom = 76.dp))
     }
 }
 

@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.saerling.omnibook.data.ActivityItem
 import com.saerling.omnibook.data.ActivityKind
 import com.saerling.omnibook.data.Author
+import com.saerling.omnibook.data.Network
 import com.saerling.omnibook.ui.Actions
 import com.saerling.omnibook.ui.AppState
 import com.saerling.omnibook.ui.Nav
@@ -64,10 +65,10 @@ import com.saerling.omnibook.ui.components.SectionTitle
 import com.saerling.omnibook.ui.components.TitleText
 import com.saerling.omnibook.ui.components.ago
 import com.saerling.omnibook.ui.hasNewActivity
+import com.saerling.omnibook.ui.isConnected
 import com.saerling.omnibook.ui.theme.Ic
 import com.saerling.omnibook.ui.theme.Nord
 import com.saerling.omnibook.ui.theme.Ty
-import com.saerling.omnibook.ui.visible
 import java.time.Instant
 import java.time.ZoneId
 
@@ -104,7 +105,6 @@ private val Sections = listOf("Hoy", "Esta semana", "Antes")
 @Composable
 fun ActivityScreen(state: AppState, actions: Actions, nav: Nav) {
     var kind by rememberSaveable { mutableStateOf("all") }
-    val visible = state.visible()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val now = remember(state.activity) { System.currentTimeMillis() }
     val filtered = state.activity.filter { matches(kind, it) }
@@ -119,7 +119,11 @@ fun ActivityScreen(state: AppState, actions: Actions, nav: Nav) {
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(
-            subtitle = if (newCount > 0) "$newCount nuevas · de ${visible.size} redes" else "todo leído · ${visible.size} redes",
+            subtitle = when {
+                !state.isConnected(Network.BLUESKY) -> "menciones, respuestas y seguidores"
+                newCount > 0 -> "$newCount nuevas en Bluesky"
+                else -> "todo leído en Bluesky"
+            },
             title = { TitleText("Actividad") },
             actions = { IconBtn(Ic.CheckAll, "Marcar todo como leído", { actions.markActivityRead() }, iconSize = 22.dp) },
         )
@@ -165,7 +169,8 @@ fun ActivityScreen(state: AppState, actions: Actions, nav: Nav) {
                     item(key = "vacio") {
                         Text(
                             when {
-                                visible.isEmpty() -> "Conecta Bluesky o activa el modo demostración en Mezcla."
+                                !state.isConnected(Network.BLUESKY) ->
+                                    "Conecta Bluesky para ver aquí tus notificaciones. Las de Threads, Instagram, X y TikTok están en su web, en Redes."
                                 state.activityLoading -> "Cargando tu actividad…"
                                 else -> "Nada de este tipo por ahora."
                             },

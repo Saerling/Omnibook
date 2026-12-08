@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -33,17 +35,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.saerling.omnibook.data.FeedFilter
 import com.saerling.omnibook.data.Mixer
+import com.saerling.omnibook.data.Network
 import com.saerling.omnibook.ui.Actions
 import com.saerling.omnibook.ui.AppState
 import com.saerling.omnibook.ui.Nav
+import com.saerling.omnibook.ui.Tab
 import com.saerling.omnibook.ui.components.IconBtn
 import com.saerling.omnibook.ui.components.InitialAvatar
 import com.saerling.omnibook.ui.components.LinkText
 import com.saerling.omnibook.ui.components.MixBar
+import com.saerling.omnibook.ui.components.NetBadge
 import com.saerling.omnibook.ui.components.PillButton
 import com.saerling.omnibook.ui.components.PostCard
 import com.saerling.omnibook.ui.components.ScreenHeader
@@ -78,7 +86,7 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(
-            subtitle = "${visible.size} redes · ${state.totalUnread()} sin leer",
+            subtitle = if (visible.isEmpty()) "conecta una red para empezar" else "${visible.size} ${if (visible.size == 1) "red" else "redes"} · ${state.totalUnread()} sin leer",
             title = { Wordmark() },
             actions = {
                 IconBtn(Ic.Pencil, "Publicar en varias redes", { nav.openCompose(null) }, iconSize = 21.dp)
@@ -128,9 +136,16 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 128.dp + navBottom),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (state.account == null && state.settings.demoMode) {
-                    item(key = "demo") {
-                        InfoBanner("Estás viendo contenido de ejemplo. Conecta tu Bluesky para ver tu feed real.", "Conectar") { nav.openLogin() }
+                if (visible.isNotEmpty() && state.account == null) {
+                    item(key = "conectar-bs") {
+                        InfoBanner("Conecta Bluesky para sumar tu timeline a la mezcla.", "Conectar") { nav.openLogin() }
+                    }
+                }
+                if (visible.isNotEmpty() && state.youtube == null) {
+                    item(key = "conectar-yt") {
+                        InfoBanner("Conecta YouTube para sumar los videos nuevos de tus suscripciones.", "Conectar", Network.YOUTUBE.tint) {
+                            actions.connectYouTube()
+                        }
                     }
                 }
                 state.errors.forEach { (n, msg) ->
@@ -145,7 +160,8 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
                 }
                 item(key = "fin") {
                     when {
-                        visible.isEmpty() -> EmptyState("Conecta Bluesky o activa el modo demostración en Mezcla.", "Abrir Mezcla") { nav.openMix() }
+                        visible.isEmpty() -> Welcome(state, actions, nav)
+                        state.loading && feed.isEmpty() -> EmptyState("Cargando tus redes…", null) {}
                         feed.isEmpty() -> EmptyState("Nada por aquí con estos filtros.", null) {}
                         else -> Text(
                             "estás al día · ${sources.size} de ${visible.size} redes",
@@ -167,6 +183,50 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
                 creating = false
             },
         )
+    }
+}
+
+/** Primera vez: qué redes se conectan por API y dónde quedan las demás. */
+@Composable
+private fun Welcome(state: AppState, actions: Actions, nav: Nav) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Tu feed mezclado sale de las redes que tienen API abierta.", style = Ty.title.copy(fontSize = 17.sp))
+        WelcomeRow(Network.BLUESKY, "Timeline, feeds fijados, notificaciones y publicar.", "Conectar") { nav.openLogin() }
+        WelcomeRow(
+            Network.YOUTUBE,
+            "Videos nuevos de tus suscripciones y Shorts.",
+            if (state.youtubeBusy) "Conectando…" else "Conectar",
+        ) { actions.connectYouTube() }
+        Text(
+            "Threads, Instagram, X y TikTok no le dan tu feed a otras apps: están en Redes, con su web oficial y tu sesión.",
+            style = Ty.small.copy(color = Nord.Snow3, fontSize = 13.sp, lineHeight = 18.sp),
+        )
+        LinkText("Ir a Redes", Ic.ArrowRight) { nav.goTab(Tab.NETWORKS) }
+    }
+}
+
+@Composable
+private fun WelcomeRow(n: Network, text: String, action: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(Nord.Surface).border(1.dp, Nord.Hairline, shape).padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        NetBadge(n, size = 28.dp, corner = 8.dp, fontSize = 11.sp)
+        Column(Modifier.weight(1f)) {
+            Text(n.label, style = Ty.name)
+            Text(text, style = Ty.small)
+        }
+        Box(
+            Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(action, style = Ty.label.copy(color = Nord.Frost, fontWeight = FontWeight.SemiBold))
+        }
     }
 }
 

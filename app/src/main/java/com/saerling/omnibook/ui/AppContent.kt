@@ -1,6 +1,23 @@
 package com.saerling.omnibook.ui
 
 import androidx.activity.compose.BackHandler
+import android.net.Uri
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.saerling.omnibook.data.Network
+import com.saerling.omnibook.ui.web.LocalWebViews
+import com.saerling.omnibook.ui.web.WebViews
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -70,6 +87,7 @@ fun AppContent(
     startOverlay: Overlay? = null,
     videoStart: String? = null,
     forceWide: Boolean? = null,
+    startNetwork: Network = Network.BLUESKY,
 ) {
     var tab by rememberSaveable { mutableStateOf(startTab) }
     var showMix by rememberSaveable { mutableStateOf(startOverlay is Overlay.Mix) }
@@ -79,6 +97,52 @@ fun AppContent(
     var videoId by remember { mutableStateOf(videoStart) }
     var loginOpen by rememberSaveable { mutableStateOf(false) }
     var lastToast by remember { mutableStateOf("") }
+    var netSel by rememberSaveable { mutableStateOf(startNetwork) }
+
+    // Las webs de Threads, Instagram, X y TikTok viven aquí mientras la app está abierta.
+    val context = LocalContext.current
+    val web = remember { WebViews(context) }
+    val latestActions by rememberUpdatedState(actions)
+    var pendingFiles by remember { mutableStateOf<((Array<Uri>?) -> Unit)?>(null) }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        pendingFiles?.invoke(WebViews.pickedUris(r.resultCode, r.data))
+        pendingFiles = null
+    }
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        latestActions.youTubeConsentResult(r.data)
+    }
+    DisposableEffect(web) {
+        web.onExternal = { latestActions.openUrl(it) }
+        web.onMessage = { latestActions.toast(it) }
+        web.fileChooser = { intent, done ->
+            pendingFiles?.invoke(null)
+            pendingFiles = done
+            runCatching { filePicker.launch(intent) }.onFailure {
+                pendingFiles = null
+                done(null)
+            }
+        }
+        onDispose { web.destroy() }
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, web) {
+        val observer = LifecycleEventObserver { _, e ->
+            when (e) {
+                Lifecycle.Event.ON_PAUSE -> web.pauseAll()
+                Lifecycle.Event.ON_RESUME -> web.resumeVisible()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(state.settings.desktopWeb) { web.setDesktop(state.settings.desktopWeb) }
+    LaunchedEffect(state.youtubeConsent) {
+        val pending = state.youtubeConsent ?: return@LaunchedEffect
+        actions.consumeYouTubeConsent()
+        runCatching { consent.launch(IntentSenderRequest.Builder(pending.intentSender).build()) }
+            .onFailure { actions.youTubeConsentResult(null) }
+    }
 
     val nav = remember {
         Nav(
@@ -100,6 +164,13 @@ fun AppContent(
                 publishOpen = false
             },
             openLogin = { loginOpen = true },
+            openWeb = { n, url ->
+                netSel = n
+                tab = Tab.NETWORKS
+                showMix = false
+                publishOpen = false
+                if (url != null) web.load(n, url)
+            },
         )
     }
 
@@ -126,6 +197,7 @@ fun AppContent(
         actions.consumeToast()
     }
 
+    CompositionLocalProvider(LocalWebViews provides web) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Nord.Bg)) {
         val wide = forceWide ?: (maxWidth >= 840.dp)
 
@@ -137,7 +209,7 @@ fun AppContent(
         ) { t ->
             when (t) {
                 Tab.HOME -> if (wide) ColumnsScreen(state, actions, nav) else HomeScreen(state, actions, nav)
-                Tab.NETWORKS -> NetworksScreen(state, actions, nav)
+                Tab.NETWORKS -> NetworksScreen(state, actions, nav, netSel) { netSel = it }
                 Tab.VIDEOS -> VideosScreen(state, actions, nav, videoId)
                 Tab.SEARCH -> SearchScreen(state, actions, nav)
                 Tab.ACTIVITY -> ActivityScreen(state, actions, nav)
@@ -150,7 +222,7 @@ fun AppContent(
             exit = slideOutHorizontally { it } + fadeOut(),
         ) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {}) {
-                MixScreen(state, actions, onBack = { showMix = false }, onConnect = nav.openLogin)
+                MixScreen(state, actions, onBack = { showMix = false }, onConnect = nav.openLogin, onOpenWeb = { nav.openWeb(it, null) })
             }
         }
 
@@ -206,5 +278,23 @@ fun AppContent(
                 Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (publishOpen) 96.dp else 92.dp),
             )
         }
+
+        // Video a pantalla completa que pidió una web o el reproductor de YouTube.
+        val full = web.fullscreen
+        if (full != null) {
+            BackHandler { web.exitFullscreen() }
+            AndroidView(
+                factory = { ctx -> FrameLayout(ctx).apply { setBackgroundColor(android.graphics.Color.BLACK) } },
+                update = { box ->
+                    if (full.parent !== box) {
+                        (full.parent as? ViewGroup)?.removeView(full)
+                        box.removeAllViews()
+                        box.addView(full, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                    }
+                },
+                modifier = Modifier.fillMaxSize().pointerInput(Unit) {},
+            )
+        }
+    }
     }
 }

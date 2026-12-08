@@ -27,6 +27,7 @@ import kotlinx.serialization.json.putJsonArray
 
 private val Context.ajustes by preferencesDataStore(name = "ajustes")
 private val Context.sesion by preferencesDataStore(name = "sesion")
+private val Context.youtube by preferencesDataStore(name = "youtube")
 
 /** Guarda la mezcla, los filtros y lo que el usuario abre (para el orden «lo que más abres»). */
 class SettingsStore(private val context: Context) {
@@ -46,11 +47,10 @@ class SettingsStore(private val context: Context) {
             dedupe = p[DEDUPE] ?: d.dedupe,
             hideReposts = p[HIDE_REPOSTS] ?: d.hideReposts,
             blurSensitive = p[BLUR] ?: d.blurSensitive,
-            hideSponsored = p[HIDE_ADS] ?: d.hideSponsored,
-            demoMode = p[DEMO] ?: d.demoMode,
             customFeeds = p[FEEDS]?.let { readFeeds(it) } ?: d.customFeeds,
             recents = p[RECENTS]?.let { readList(it) } ?: d.recents,
             hiddenColumns = p[HIDDEN]?.mapNotNull { Network.fromMono(it) }?.toSet() ?: d.hiddenColumns,
+            desktopWeb = p[DESKTOP]?.mapNotNull { Network.fromMono(it) }?.toSet() ?: d.desktopWeb,
             saved = p[SAVED] ?: emptySet(),
             affinity = p[AFFINITY]?.let { readMap(it) } ?: emptyMap(),
         )
@@ -63,8 +63,6 @@ class SettingsStore(private val context: Context) {
         p[DEDUPE] = s.dedupe
         p[HIDE_REPOSTS] = s.hideReposts
         p[BLUR] = s.blurSensitive
-        p[HIDE_ADS] = s.hideSponsored
-        p[DEMO] = s.demoMode
         p[FEEDS] = buildJsonArray {
             s.customFeeds.forEach { f ->
                 addJsonObject {
@@ -76,6 +74,7 @@ class SettingsStore(private val context: Context) {
         }.toString()
         p[RECENTS] = buildJsonArray { s.recents.forEach { add(it) } }.toString()
         p[HIDDEN] = s.hiddenColumns.map { it.mono }.toSet()
+        p[DESKTOP] = s.desktopWeb.map { it.mono }.toSet()
         p[SAVED] = s.saved
         p[AFFINITY] = buildJsonObject { s.affinity.forEach { (k, v) -> put(k, v) } }.toString()
     }
@@ -104,11 +103,10 @@ class SettingsStore(private val context: Context) {
         val DEDUPE = booleanPreferencesKey("unir")
         val HIDE_REPOSTS = booleanPreferencesKey("sin_republicaciones")
         val BLUR = booleanPreferencesKey("desenfocar")
-        val HIDE_ADS = booleanPreferencesKey("sin_patrocinados")
-        val DEMO = booleanPreferencesKey("demo")
         val FEEDS = stringPreferencesKey("feeds")
         val RECENTS = stringPreferencesKey("recientes")
-        val HIDDEN = stringSetPreferencesKey("columnas_ocultas")
+        val HIDDEN = stringSetPreferencesKey("columnas_ocultas_v2")
+        val DESKTOP = stringSetPreferencesKey("web_escritorio")
         val SAVED = stringSetPreferencesKey("guardados")
         val AFFINITY = stringPreferencesKey("afinidad")
     }
@@ -146,5 +144,36 @@ class SessionStore(private val context: Context) {
         val ACCESS = stringPreferencesKey("access")
         val REFRESH = stringPreferencesKey("refresh")
         val PDS = stringPreferencesKey("pds")
+    }
+}
+
+/** Lo que se recuerda de la cuenta de YouTube (los tokens los guarda Google Play services, no la app). */
+data class YouTubeAccount(val channelId: String?, val title: String, val avatar: String?)
+
+class YouTubeStore(private val context: Context) {
+    suspend fun load(): YouTubeAccount? {
+        val p = context.youtube.data.first()
+        if (p[CONNECTED] != true) return null
+        return YouTubeAccount(p[CHANNEL], p[TITLE] ?: "YouTube", p[AVATAR])
+    }
+
+    suspend fun save(a: YouTubeAccount?) {
+        context.youtube.edit { p ->
+            if (a == null) {
+                p.clear()
+            } else {
+                p[CONNECTED] = true
+                a.channelId?.let { p[CHANNEL] = it }
+                p[TITLE] = a.title
+                a.avatar?.let { p[AVATAR] = it }
+            }
+        }
+    }
+
+    private companion object {
+        val CONNECTED = booleanPreferencesKey("conectado")
+        val CHANNEL = stringPreferencesKey("canal")
+        val TITLE = stringPreferencesKey("titulo")
+        val AVATAR = stringPreferencesKey("avatar")
     }
 }

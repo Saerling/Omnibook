@@ -20,7 +20,12 @@ import com.saerling.omnibook.data.Network
 import com.saerling.omnibook.data.Person
 import com.saerling.omnibook.data.Post
 import com.saerling.omnibook.data.ScheduledPostWorker
+import com.saerling.omnibook.data.YouTubeAccount
 import com.saerling.omnibook.data.bluesky.BlueskyException
+import com.saerling.omnibook.data.youtube.YouTubeAuth
+import com.saerling.omnibook.data.youtube.YouTubeException
+import com.saerling.omnibook.data.youtube.YouTubeGrant
+import com.google.android.gms.common.api.ApiException
 import com.saerling.omnibook.data.str
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -51,22 +56,17 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             val first = c.settings.flow.first()
             _state.update { it.copy(settings = first) }
             if (c.bluesky.restore() != null) loadAccount()
+            c.youtubeStore.load()?.let { yt ->
+                c.youtubeConnected = true
+                _state.update { it.copy(youtube = yt) }
+            }
             refresh()
             loadActivity()
-            search(_state.value.search.query)
             c.settings.flow.drop(1).collect { s -> _state.update { it.copy(settings = s) } }
         }
     }
 
     // ---------- Carga ----------
-
-    private fun reloadAll() {
-        c.blueskySource.clearCache()
-        _state.update { it.copy(tabs = emptyMap(), tabFeeds = emptyMap(), seen = emptySet()) }
-        refresh()
-        loadActivity()
-        search(_state.value.search.query)
-    }
 
     private suspend fun loadAccount() {
         val s = c.bluesky.session ?: return
@@ -77,7 +77,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         _state.update { it.copy(account = acc) }
     }
 
-    /** Si el token de Bluesky ya no sirve, se avisa y la red vuelve a modo demostración. */
+    /** Si el token de Bluesky ya no sirve, se avisa y hay que volver a conectarla. */
     private fun checkSession() {
         if (c.bluesky.session == null && _state.value.account != null) {
             _state.update { it.copy(account = null, toast = "La sesión de Bluesky venció. Vuelve a conectarla en Mezcla.") }
@@ -88,7 +88,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         viewModelScope.launch {
             _state.update { it.copy(loading = true) }
             val nets = _state.value.visible()
-            val results = nets.map { n -> async { n to runCatching { c.source(n).feed(null) } } }.awaitAll()
+            val results = nets.map { n -> async { n to runCatching { source(n).feed(null) } } }.awaitAll()
             _state.update { s ->
                 val pools = s.pools.filterKeys { it in nets }.toMutableMap()
                 val errors = HashMap<Network, String>()
@@ -104,7 +104,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     override fun loadTabs(n: Network) {
         if (_state.value.tabs.containsKey(n)) return
         viewModelScope.launch {
-            val t = runCatching { c.source(n).tabs() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: listOf(FeedTab("", "Inicio"))
+            val t = runCatching { source(n).tabs() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: listOf(FeedTab("", "Inicio"))
             _state.update { it.copy(tabs = it.tabs + (n to t)) }
         }
     }
@@ -115,7 +115,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         if (key in s.tabLoading || (!force && s.tabFeeds.containsKey(key))) return
         viewModelScope.launch {
             _state.update { it.copy(tabLoading = it.tabLoading + key) }
-            val r = runCatching { c.source(n).feed(tabId) }
+            val r = runCatching { source(n).also { if (force) it.expire() }.feed(tabId) }
             _state.update { st ->
                 st.copy(
                     tabLoading = st.tabLoading - key,
@@ -126,6 +126,9 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             checkSession()
         }
     }
+
+    /** La fuente de una red conectada; si se desconectó a mitad de camino, falla con un mensaje claro. */
+    private fun source(n: Network) = c.source(n) ?: throw IllegalStateException("${n.label} no está conectada.")
 
     override fun markSeen(n: Network) {
         _state.update { it.copy(seen = it.seen + n) }
@@ -147,9 +150,8 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     override fun toggleLike(p: Post) {
         val target = !p.liked
         updatePost(p.id) { it.copy(liked = target, likes = (it.likes + if (target) 1 else -1).coerceAtLeast(0)) }
-        if (!c.isReal(p.network)) return
         viewModelScope.launch {
-            runCatching { c.source(p.network).setLike(p, target) }
+            runCatching { source(p.network).setLike(p, target) }
                 .onSuccess { np -> updatePost(p.id) { it.copy(likeUri = np.likeUri) } }
                 .onFailure { e ->
                     updatePost(p.id) { it.copy(liked = p.liked, likes = p.likes) }
@@ -159,11 +161,14 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     }
 
     override fun toggleRepost(p: Post) {
+        if (c.source(p.network)?.canRepost != true) {
+            toast("${p.network.label} no tiene republicar.")
+            return
+        }
         val target = !p.reposted
         updatePost(p.id) { it.copy(reposted = target, reposts = (it.reposts + if (target) 1 else -1).coerceAtLeast(0)) }
-        if (!c.isReal(p.network)) return
         viewModelScope.launch {
-            runCatching { c.source(p.network).setRepost(p, target) }
+            runCatching { source(p.network).setRepost(p, target) }
                 .onSuccess { np -> updatePost(p.id) { it.copy(repostUri = np.repostUri) } }
                 .onFailure { e ->
                     updatePost(p.id) { it.copy(reposted = p.reposted, reposts = p.reposts) }
@@ -191,12 +196,11 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             aff["n:" + p.network.mono] = (aff["n:" + p.network.mono] ?: 0) + 1
             s.copy(affinity = aff.entries.sortedByDescending { it.value }.take(300).associate { it.key to it.value })
         }
-        val url = p.url
-        if (c.isReal(p.network) && url != null) openUrl(url) else toast("Publicación de ejemplo (modo demostración)")
+        p.url?.let { openUrl(it) }
     }
 
     override fun share(p: Post) {
-        val link = p.url?.takeIf { c.isReal(p.network) }
+        val link = p.url
         val text = listOfNotNull(p.text.takeIf { it.isNotBlank() }, link).joinToString("\n\n")
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         startActivity(Intent.createChooser(send, "Compartir"))
@@ -221,14 +225,27 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             return
         }
         searchJob = viewModelScope.launch {
-            delay(300)
-            _state.update { it.copy(search = it.search.copy(loading = true)) }
+            delay(350)
             val nets = _state.value.visible()
-            val res = nets.map { n -> async { runCatching { c.source(n).search(q) }.getOrNull() } }.awaitAll().filterNotNull()
-            val people = mergePeople(res.flatMap { it.people })
-            val posts = res.flatMap { it.posts }.distinctBy { it.id }.sortedByDescending { it.createdAt }
-            _state.update { it.copy(search = it.search.copy(loading = false, people = people, posts = posts)) }
+            if (nets.isEmpty()) return@launch
+            _state.update { it.copy(search = it.search.copy(loading = true)) }
+            // Bluesky responde al vuelo; YouTube gasta cuota, así que espera a que dejes de escribir.
+            val cheap = nets.filter { c.source(it)?.expensiveSearch == false }
+            val pricey = nets - cheap.toSet()
+            val first = cheap.map { n -> async { runCatching { source(n).search(q) }.getOrNull() } }.awaitAll().filterNotNull()
+            publishSearch(first, done = pricey.isEmpty())
+            if (pricey.isEmpty()) return@launch
+            delay(850)
+            val more = pricey.map { n -> async { runCatching { source(n).search(q) } } }.awaitAll()
+            more.mapNotNull { it.exceptionOrNull() }.firstOrNull()?.let { toast(friendly(it)) }
+            publishSearch(first + more.mapNotNull { it.getOrNull() }, done = true)
         }
+    }
+
+    private fun publishSearch(res: List<com.saerling.omnibook.data.SearchResult>, done: Boolean) {
+        val people = mergePeople(res.flatMap { it.people })
+        val posts = res.flatMap { it.posts }.distinctBy { it.id }.sortedByDescending { it.createdAt }
+        _state.update { it.copy(search = it.search.copy(loading = !done, people = people, posts = posts)) }
     }
 
     private fun mergePeople(list: List<Person>): List<Person> {
@@ -252,23 +269,24 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         viewModelScope.launch {
             _state.update { it.copy(activityLoading = true) }
             val nets = _state.value.visible()
-            val all = nets.map { n -> async { runCatching { c.source(n).activity() }.getOrNull().orEmpty() } }.awaitAll().flatten()
+            val all = nets.map { n -> async { runCatching { source(n).activity() }.getOrNull().orEmpty() } }.awaitAll().flatten()
             _state.update { it.copy(activity = Mixer.groupActivity(all), activityLoading = false) }
         }
     }
 
     override fun markActivityRead() {
         _state.update { it.copy(activityRead = true) }
-        if (c.isReal(Network.BLUESKY)) viewModelScope.launch { runCatching { c.source(Network.BLUESKY).markSeen() } }
+        c.source(Network.BLUESKY)?.let { src -> viewModelScope.launch { runCatching { src.markSeen() } } }
     }
 
     override fun followBack(item: ActivityItem) {
         val n = item.network ?: return
         _state.update { it.copy(followed = it.followed + item.id) }
         val did = item.followDid
-        if (c.isReal(n) && did != null) {
+        val src = c.source(n)
+        if (src != null && did != null) {
             viewModelScope.launch {
-                runCatching { c.source(n).follow(did) }.onFailure { e ->
+                runCatching { src.follow(did) }.onFailure { e ->
                     _state.update { it.copy(followed = it.followed - item.id) }
                     toast(friendly(e))
                 }
@@ -281,8 +299,16 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         val already = key in _state.value.followed
         _state.update { it.copy(followed = if (already) it.followed - key else it.followed + key) }
         val did = author.did
-        if (!already && c.isReal(n) && did != null) {
-            viewModelScope.launch { runCatching { c.source(n).follow(did) }.onFailure { toast(friendly(it)) } }
+        val src = c.source(n)
+        if (!already && src != null && did != null) {
+            viewModelScope.launch {
+                runCatching { src.follow(did) }
+                    .onSuccess { if (n == Network.YOUTUBE) toast("Suscrito a ${author.name}") }
+                    .onFailure { e ->
+                        _state.update { it.copy(followed = it.followed - key) }
+                        toast(friendly(e))
+                    }
+            }
         }
     }
 
@@ -292,7 +318,11 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         viewModelScope.launch {
             val images = withContext(Dispatchers.IO) { req.images.mapNotNull { loadImage(it) } }
             val n = req.targets.size
-            val redes = if (n == 1) "1 red" else "$n redes"
+            if (n == 0) {
+                onDone("")
+                return@launch
+            }
+            val redes = if (n == 1) req.targets.first().label else "$n redes"
             val at = req.scheduleAt
             if (at != null) {
                 val paths = withContext(Dispatchers.IO) {
@@ -358,12 +388,12 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
                 Pref.DEDUPE -> it.copy(dedupe = on)
                 Pref.HIDE_REPOSTS -> it.copy(hideReposts = on)
                 Pref.BLUR -> it.copy(blurSensitive = on)
-                Pref.HIDE_SPONSORED -> it.copy(hideSponsored = on)
-                Pref.DEMO -> it.copy(demoMode = on)
             }
         }
-        if (p == Pref.DEMO) reloadAll()
     }
+
+    override fun setDesktopWeb(n: Network, on: Boolean) =
+        settings { it.copy(desktopWeb = if (on) it.desktopWeb + n else it.desktopWeb - n) }
 
     override fun addCustomFeed(name: String, keywords: List<String>) {
         if (name.isBlank() || keywords.isEmpty()) return
@@ -413,6 +443,8 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             _state.update { s ->
                 s.copy(
                     account = null,
+                    pools = s.pools - Network.BLUESKY,
+                    activity = emptyList(),
                     tabs = s.tabs - Network.BLUESKY,
                     tabFeeds = s.tabFeeds.filterKeys { !it.startsWith("bs|") },
                     toast = "Bluesky desconectada",
@@ -420,6 +452,92 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             }
             refresh()
             loadActivity()
+        }
+    }
+
+    // ---------- Cuenta de YouTube ----------
+
+    override fun connectYouTube() {
+        if (_state.value.youtubeBusy) return
+        viewModelScope.launch {
+            _state.update { it.copy(youtubeBusy = true) }
+            runCatching { c.youtubeAuth.authorize() }
+                .onSuccess { g ->
+                    when (g) {
+                        is YouTubeGrant.Token -> finishYouTube()
+                        is YouTubeGrant.NeedsConsent -> _state.update { it.copy(youtubeConsent = g.intent) }
+                    }
+                }
+                .onFailure { e ->
+                    _state.update { it.copy(youtubeBusy = false) }
+                    toast(friendly(e))
+                }
+        }
+    }
+
+    override fun consumeYouTubeConsent() {
+        _state.update { it.copy(youtubeConsent = null) }
+    }
+
+    override fun youTubeConsentResult(data: Intent?) {
+        _state.update { it.copy(youtubeConsent = null) }
+        viewModelScope.launch {
+            if (data == null) {
+                _state.update { it.copy(youtubeBusy = false) }
+                toast("Se canceló la conexión con YouTube.")
+                return@launch
+            }
+            runCatching { c.youtubeAuth.fromConsent(data) }
+                .onSuccess { token ->
+                    if (token != null) {
+                        finishYouTube()
+                    } else {
+                        _state.update { it.copy(youtubeBusy = false) }
+                        toast("YouTube no quedó conectado: Google no devolvió el permiso.")
+                    }
+                }
+                .onFailure { e ->
+                    _state.update { it.copy(youtubeBusy = false) }
+                    toast(friendly(e))
+                }
+        }
+    }
+
+    private suspend fun finishYouTube() {
+        c.youtubeConnected = true
+        c.youtubeSource.clearCache()
+        val me = runCatching { c.youtube.myChannel() }.getOrNull()
+        val acc = YouTubeAccount(me?.id, me?.title?.takeIf { it.isNotBlank() } ?: "YouTube", me?.avatar)
+        c.youtubeStore.save(acc)
+        _state.update { s ->
+            s.copy(
+                youtube = acc,
+                youtubeBusy = false,
+                toast = "YouTube conectado",
+                tabs = s.tabs - Network.YOUTUBE,
+                tabFeeds = s.tabFeeds.filterKeys { !it.startsWith("yt|") },
+                errors = s.errors - Network.YOUTUBE,
+            )
+        }
+        refresh()
+    }
+
+    override fun disconnectYouTube() {
+        viewModelScope.launch {
+            runCatching { c.youtube.revoke() }
+            c.youtubeConnected = false
+            c.youtubeSource.clearCache()
+            c.youtubeStore.save(null)
+            _state.update { s ->
+                s.copy(
+                    youtube = null,
+                    pools = s.pools - Network.YOUTUBE,
+                    tabs = s.tabs - Network.YOUTUBE,
+                    tabFeeds = s.tabFeeds.filterKeys { !it.startsWith("yt|") },
+                    errors = s.errors - Network.YOUTUBE,
+                    toast = "YouTube desconectado",
+                )
+            }
         }
     }
 
@@ -439,6 +557,20 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             e.code == 401 && e.error != "ExpiredSession" && e.error != "NoSession" -> "Usuario o contraseña de app incorrectos."
             e.code == 429 -> "Bluesky pide esperar un momento antes de seguir."
             else -> e.message ?: "Error de Bluesky."
+        }
+        is YouTubeException -> when {
+            e.reason == YouTubeAuth.NEEDS_CONSENT -> "Vuelve a conectar YouTube en Mezcla."
+            e.reason == "quotaExceeded" -> "Se acabó la cuota diaria de YouTube; se renueva a medianoche (hora del Pacífico)."
+            e.reason == "accessNotConfigured" || e.reason == "SERVICE_DISABLED" ->
+                "Activa «YouTube Data API v3» en tu proyecto de Google Cloud."
+            e.code == 401 || e.code == 403 -> "YouTube no dio permiso: ${e.message}"
+            else -> e.message ?: "Error de YouTube."
+        }
+        is ApiException -> when (e.statusCode) {
+            10 -> "Google no reconoce la app: revisa el cliente OAuth «Android» (paquete com.saerling.omnibook y la huella SHA-1)."
+            7 -> "Sin conexión a internet."
+            12501, 16 -> "Se canceló el permiso de Google."
+            else -> "Google respondió con el código ${e.statusCode}."
         }
         is IOException -> "Sin conexión a internet."
         else -> e.message ?: "Algo salió mal."
