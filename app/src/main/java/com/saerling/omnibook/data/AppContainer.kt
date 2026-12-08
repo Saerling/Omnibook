@@ -21,6 +21,7 @@ class AppContainer(context: Context) {
     val youtubeAuth = YouTubeAuth(app)
     val youtube = YouTubeClient(youtubeAuth)
     val youtubeSource = YouTubeSource(youtube)
+    val updater = Updater(app)
 
     @Volatile
     var youtubeConnected: Boolean = false

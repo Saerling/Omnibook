@@ -10,12 +10,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.saerling.omnibook.data.AppRelease
 import com.saerling.omnibook.data.Network
 import com.saerling.omnibook.ui.AppContent
 import com.saerling.omnibook.ui.AppState
 import com.saerling.omnibook.ui.NoActions
 import com.saerling.omnibook.ui.Overlay
 import com.saerling.omnibook.ui.Tab
+import com.saerling.omnibook.ui.UpdateState
 import com.saerling.omnibook.ui.theme.Nord
 import com.saerling.omnibook.ui.theme.OmnibookTheme
 import org.junit.Rule
@@ -92,6 +94,20 @@ class CapturasTest {
 
     @Test fun conectarBluesky() = capturar("09-conectar-bluesky", { rule.onNodeWithText("Conectar Bluesky").performClick() }) {
         AppContent(state.copy(account = null), NoActions, startOverlay = Overlay.Mix)
+    }
+
+    /** Hay una versión nueva: la hoja con lo que cambió y el botón para instalarla. */
+    @Test fun actualizacion() = capturar("10-actualizacion") {
+        val nueva = AppRelease(
+            version = "0.1.9",
+            code = 9,
+            notes = "Actualizar desde la propia app\n\n- Busca versiones nuevas al abrir y desde Mezcla\n- Descarga el APK e instala encima, sin borrar nada",
+            apkUrl = "https://github.com/Saerling/Omnibook/releases/download/v0.1.9/Omnibook-0.1.9.apk",
+            apiUrl = "",
+            size = 4_328_698,
+            page = "https://github.com/Saerling/Omnibook/releases/tag/v0.1.9",
+        )
+        AppContent(state.copy(update = UpdateState(available = nueva, sheet = true, needsPermission = true)), NoActions)
     }
 
     @Test

@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.saerling.omnibook.BuildConfig
 import com.saerling.omnibook.OmnibookApp
 import com.saerling.omnibook.data.ActivityItem
 import com.saerling.omnibook.data.Author
@@ -14,12 +15,14 @@ import com.saerling.omnibook.data.CustomFeed
 import com.saerling.omnibook.data.FeedOrder
 import com.saerling.omnibook.data.FeedTab
 import com.saerling.omnibook.data.ImageData
+import com.saerling.omnibook.data.InstallEvent
 import com.saerling.omnibook.data.MixSettings
 import com.saerling.omnibook.data.Mixer
 import com.saerling.omnibook.data.Network
 import com.saerling.omnibook.data.Person
 import com.saerling.omnibook.data.Post
 import com.saerling.omnibook.data.ScheduledPostWorker
+import com.saerling.omnibook.data.UpdateException
 import com.saerling.omnibook.data.YouTubeAccount
 import com.saerling.omnibook.data.bluesky.BlueskyException
 import com.saerling.omnibook.data.youtube.YouTubeAuth
@@ -27,6 +30,7 @@ import com.saerling.omnibook.data.youtube.YouTubeException
 import com.saerling.omnibook.data.youtube.YouTubeGrant
 import com.google.android.gms.common.api.ApiException
 import com.saerling.omnibook.data.str
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -52,6 +56,9 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     private var searchJob: Job? = null
 
     init {
+        c.updater.justUpdated()?.let { v -> _state.update { it.copy(toast = "Omnibook se actualizó a la $v") } }
+        watchInstall()
+        startupUpdateCheck()
         viewModelScope.launch {
             val first = c.settings.flow.first()
             _state.update { it.copy(settings = first) }
@@ -539,6 +546,113 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
                 )
             }
         }
+    }
+
+    // ---------- Actualizaciones de Omnibook ----------
+
+    private var updateJob: Job? = null
+
+    /** Al abrir la app: si hay una versión nueva, aparece el aviso (y la hoja, si no la dejaste para después). */
+    private fun startupUpdateCheck() {
+        if (BuildConfig.DEBUG) return
+        viewModelScope.launch {
+            delay(2500)
+            val r = runCatching { c.updater.latest() }.getOrNull() ?: return@launch
+            if (r.code <= c.updater.currentCode) return@launch
+            val ask = r.code != c.updater.dismissedCode
+            _state.update { s -> s.copy(update = s.update.copy(available = r, sheet = ask, needsPermission = !c.updater.canInstall())) }
+        }
+    }
+
+    /** Lo que responde Android al instalar. */
+    private fun watchInstall() {
+        viewModelScope.launch {
+            c.updater.results.collect { e ->
+                _state.update { s ->
+                    val u = s.update
+                    s.copy(
+                        update = when (e) {
+                            InstallEvent.WaitingUser -> u.copy(installing = true, waitingUser = true, error = null)
+                            InstallEvent.Cancelled -> u.copy(installing = false, waitingUser = false, error = "Se canceló la instalación.")
+                            InstallEvent.Done -> u.copy(installing = false, waitingUser = false, available = null, sheet = false)
+                            is InstallEvent.Failed -> u.copy(installing = false, waitingUser = false, error = e.message)
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    override fun checkUpdate() {
+        if (_state.value.update.checking) return
+        viewModelScope.launch {
+            _state.update { s -> s.copy(update = s.update.copy(checking = true, upToDate = false, error = null)) }
+            runCatching { c.updater.latest() }
+                .onSuccess { r ->
+                    val newer = r?.takeIf { it.code > c.updater.currentCode }
+                    _state.update { s ->
+                        s.copy(
+                            update = s.update.copy(
+                                checking = false,
+                                available = newer,
+                                upToDate = newer == null,
+                                sheet = newer != null,
+                                needsPermission = !c.updater.canInstall(),
+                            ),
+                        )
+                    }
+                }
+                .onFailure { e -> _state.update { s -> s.copy(update = s.update.copy(checking = false, error = updateError(e))) } }
+        }
+    }
+
+    override fun openUpdate() {
+        _state.update { s -> s.copy(update = s.update.copy(sheet = true, needsPermission = !c.updater.canInstall())) }
+    }
+
+    /** Baja el APK y se lo pasa a Android. Con Android 12+ la app se cierra sola al quedar actualizada. */
+    override fun installUpdate() {
+        val r = _state.value.update.available ?: return
+        if (_state.value.update.progress != null) return // ya está descargando
+        updateJob?.cancel()
+        updateJob = viewModelScope.launch {
+            _state.update { s ->
+                s.copy(update = s.update.copy(sheet = true, progress = 0f, installing = false, waitingUser = false, error = null))
+            }
+            try {
+                val apk = c.updater.download(r) { p -> _state.update { s -> s.copy(update = s.update.copy(progress = p)) } }
+                _state.update { s -> s.copy(update = s.update.copy(progress = null, installing = true)) }
+                withContext(Dispatchers.IO) { c.updater.install(apk) }
+                // Si Android no responde nada en un buen rato, se puede volver a intentar.
+                delay(60_000)
+                _state.update { s ->
+                    val u = s.update
+                    if (u.installing && !u.waitingUser) {
+                        s.copy(update = u.copy(installing = false, error = "Android no terminó la instalación. Inténtalo otra vez."))
+                    } else {
+                        s
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { s -> s.copy(update = s.update.copy(progress = null, installing = false, error = updateError(e))) }
+            }
+        }
+    }
+
+    override fun dismissUpdate() {
+        val u = _state.value.update
+        // Cerrar mientras descarga la cancela; mientras Android instala, sigue sola.
+        if (u.progress != null) updateJob?.cancel()
+        u.available?.let { c.updater.dismissedCode = it.code }
+        _state.update { s -> s.copy(update = s.update.copy(sheet = false, progress = null, error = null)) }
+    }
+
+    private fun updateError(e: Throwable): String = when (e) {
+        is UpdateException -> e.message ?: "No se pudo actualizar."
+        is IOException -> "Sin conexión a internet."
+        else -> e.message ?: "No se pudo actualizar."
     }
 
     override fun toast(msg: String) {

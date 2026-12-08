@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.net.Uri
 import com.saerling.omnibook.data.ActivityItem
+import com.saerling.omnibook.data.AppRelease
 import com.saerling.omnibook.data.Author
 import com.saerling.omnibook.data.FeedOrder
 import com.saerling.omnibook.data.FeedTab
@@ -21,6 +22,23 @@ data class SearchState(
     val loading: Boolean = false,
     val people: List<Person> = emptyList(),
     val posts: List<Post> = emptyList(),
+)
+
+/** Versión nueva de Omnibook: la hoja de Actualizar, el aviso de Inicio y la tarjeta de Mezcla. */
+data class UpdateState(
+    val available: AppRelease? = null,
+    val checking: Boolean = false,
+    /** La última búsqueda manual no encontró nada nuevo. */
+    val upToDate: Boolean = false,
+    /** Descargando (0 a 1). */
+    val progress: Float? = null,
+    val installing: Boolean = false,
+    /** Android mostró su ventana para confirmar. */
+    val waitingUser: Boolean = false,
+    val error: String? = null,
+    val sheet: Boolean = false,
+    /** Android todavía no deja que Omnibook instale apps (lo pregunta la primera vez). */
+    val needsPermission: Boolean = false,
 )
 
 data class AppState(
@@ -45,6 +63,7 @@ data class AppState(
     val toast: String? = null,
     val loginBusy: Boolean = false,
     val loginError: String? = null,
+    val update: UpdateState = UpdateState(),
 )
 
 /** Bluesky o YouTube con cuenta conectada. Las redes web no cuentan: se ven en su propia web. */
@@ -127,6 +146,10 @@ interface Actions {
     fun youTubeConsentResult(data: Intent?) {}
     fun consumeYouTubeConsent() {}
     fun disconnectYouTube() {}
+    fun checkUpdate() {}
+    fun openUpdate() {}
+    fun installUpdate() {}
+    fun dismissUpdate() {}
     fun toast(msg: String) {}
     fun consumeToast() {}
 }

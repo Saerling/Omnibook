@@ -58,6 +58,7 @@ import com.saerling.omnibook.ui.screens.LoginSheet
 import com.saerling.omnibook.ui.screens.MixScreen
 import com.saerling.omnibook.ui.screens.NetworksScreen
 import com.saerling.omnibook.ui.screens.SearchScreen
+import com.saerling.omnibook.ui.screens.UpdateSheet
 import com.saerling.omnibook.ui.screens.VideosScreen
 import com.saerling.omnibook.ui.theme.Nord
 import kotlinx.coroutines.delay
@@ -265,6 +266,11 @@ fun AppContent(
 
         AnimatedVisibility(visible = loginOpen, enter = fadeIn(), exit = fadeOut()) {
             LoginSheet(state, actions) { loginOpen = false }
+        }
+
+        // Versión nueva de Omnibook (se busca al abrir la app y desde Mezcla).
+        AnimatedVisibility(visible = state.update.sheet && state.update.available != null, enter = fadeIn(), exit = fadeOut()) {
+            UpdateSheet(state, actions)
         }
 
         AnimatedVisibility(

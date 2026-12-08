@@ -10,6 +10,7 @@ import com.saerling.omnibook.data.MixSettings
 import com.saerling.omnibook.data.Mixer
 import com.saerling.omnibook.data.Network
 import com.saerling.omnibook.data.Post
+import com.saerling.omnibook.data.Updater
 import com.saerling.omnibook.data.bluesky.RichText
 import com.saerling.omnibook.data.youtube.YouTubeSource
 import com.saerling.omnibook.ui.AppState
@@ -208,6 +209,28 @@ class MezclaTest {
         assertEquals("0:45", YouTubeSource.clock(45))
         assertEquals("10:00", YouTubeSource.clock(600))
         assertEquals("1:02:03", YouTubeSource.clock(3723))
+    }
+
+    @Test
+    fun leeLaUltimaVersionDeGitHub() {
+        val json = """
+            {"tag_name": "v0.1.9", "html_url": "https://github.com/Saerling/Omnibook/releases/tag/v0.1.9",
+             "body": "Actualizar desde la app\n\n- Busca versiones nuevas al abrir\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/x",
+             "assets": [{"name": "Omnibook-0.1.9.apk", "size": 4328698,
+                         "url": "https://api.github.com/repos/Saerling/Omnibook/releases/assets/1",
+                         "browser_download_url": "https://github.com/Saerling/Omnibook/releases/download/v0.1.9/Omnibook-0.1.9.apk"}]}
+        """.trimIndent()
+        val r = Updater.parse(json)!!
+        assertEquals(9, r.code)
+        assertEquals("0.1.9", r.version)
+        assertEquals(4_328_698L, r.size)
+        assertEquals("Actualizar desde la app\n\n- Busca versiones nuevas al abrir", r.notes)
+        assertTrue(r.apkUrl.endsWith("/v0.1.9/Omnibook-0.1.9.apk"))
+        assertEquals("https://api.github.com/repos/Saerling/Omnibook/releases/assets/1", r.apiUrl)
+        // Sin APK adjunto o con una respuesta rara no hay nada que instalar.
+        assertNull(Updater.parse("""{"tag_name": "v0.1.10", "assets": []}"""))
+        assertNull(Updater.parse("no es json"))
+        assertEquals("La versión instalada es más nueva que esta.", Updater.explain("INSTALL_FAILED_VERSION_DOWNGRADE"))
     }
 
     @Test

@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Actualizarse desde la propia app (Mezcla → Actualizaciones). En Android 12+ sin confirmar cada vez. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!-- Para el botón «Abrir en su app»: Android 11+ solo deja ver las apps que se declaran aquí. -->
     <queries>
@@ -42,5 +45,7 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- Respuesta de Android al instalar una versión nueva. -->
+        <receiver android:name=".data.UpdateReceiver" android:exported="false" />
     </application>
 </manifest>

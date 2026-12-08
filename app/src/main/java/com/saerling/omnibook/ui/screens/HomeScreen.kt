@@ -136,6 +136,12 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 128.dp + navBottom),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val nueva = state.update.available
+                if (nueva != null) {
+                    item(key = "actualizacion") {
+                        InfoBanner("Omnibook ${nueva.version} está lista para instalar.", "Actualizar") { actions.openUpdate() }
+                    }
+                }
                 if (visible.isNotEmpty() && state.account == null) {
                     item(key = "conectar-bs") {
                         InfoBanner("Conecta Bluesky para sumar tu timeline a la mezcla.", "Conectar") { nav.openLogin() }

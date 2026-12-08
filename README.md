@@ -23,6 +23,15 @@ El feed **Todo**, la búsqueda unificada, la actividad y **Videos** se arman con
 3. Ábrelo. Android pedirá permiso para instalar apps de esa fuente (Chrome o Archivos): actívalo y vuelve.
 4. Cada versión nueva se instala encima de la anterior sin borrar nada (todas van firmadas con la misma llave).
 
+## Actualizar desde la app
+
+Omnibook se actualiza sola desde **Releases**: cada vez que la abres mira si hay una versión más nueva y, si la hay, te muestra qué cambió con el botón **Actualizar ahora**. También puedes buscar a mano en **Mezcla → Actualizaciones**.
+
+- La versión nueva se descarga y se instala encima de la que tienes: no se borra nada (cuentas, sesiones ni ajustes).
+- La primera vez Android pide permitir que Omnibook instale apps: actívalo y vuelve. Desde ahí, en Android 12 o más nuevo, se actualiza sin preguntar.
+- Al instalarse, la app se cierra; al abrirla de nuevo ya está en la versión nueva y te lo dice.
+- Si tocas **Más tarde**, la hoja no vuelve a abrirse sola para esa versión, pero queda un aviso en Inicio.
+
 ## Conectar Bluesky
 
 1. En la web o la app de Bluesky: **Ajustes → Privacidad y seguridad → Contraseñas de app → Añadir** (o abre `bsky.app/settings/app-passwords`). Copia la contraseña (`xxxx-xxxx-xxxx-xxxx`).
@@ -89,6 +98,7 @@ app/src/main/java/com/saerling/omnibook/
 │   ├── AppContainer.kt    une cuentas y fuentes
 │   ├── Settings.kt        ajustes, sesión de Bluesky y cuenta de YouTube (DataStore)
 │   ├── ScheduledPostWorker.kt  publicaciones programadas (WorkManager)
+│   ├── Updater.kt         actualizaciones desde GitHub Releases (descarga e instalación)
 │   ├── bluesky/           cliente XRPC, mapeo de publicaciones, enlaces/etiquetas/menciones e hilos
 │   └── youtube/           permiso de Google, cliente de la Data API y mapeo de videos y Shorts
 └── ui/

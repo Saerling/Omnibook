@@ -54,11 +54,13 @@ import com.saerling.omnibook.BuildConfig
 import com.saerling.omnibook.data.FeedOrder
 import com.saerling.omnibook.data.MixSettings
 import com.saerling.omnibook.data.Network
+import com.saerling.omnibook.data.Updater
 import com.saerling.omnibook.ui.Actions
 import com.saerling.omnibook.ui.AppState
 import com.saerling.omnibook.ui.Pref
 import com.saerling.omnibook.ui.components.IconBtn
 import com.saerling.omnibook.ui.components.InitialAvatar
+import com.saerling.omnibook.ui.components.LinkText
 import com.saerling.omnibook.ui.components.MixBar
 import com.saerling.omnibook.ui.components.NetBadge
 import com.saerling.omnibook.ui.components.NordSwitch
@@ -311,6 +313,9 @@ fun MixScreen(
                     )
                 }
 
+                SectionTitle("Actualizaciones", Modifier.padding(start = 2.dp, top = 8.dp))
+                UpdateCard(state, actions)
+
                 SectionTitle("Añadir otra red", Modifier.padding(start = 2.dp, top = 8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     MoreNetworks.forEach { name ->
@@ -363,6 +368,30 @@ fun MixScreen(
             },
             confirmButton = { TextButton(onClick = { unavailable = null }) { Text("Entendido", color = Nord.Frost) } },
         )
+    }
+}
+
+/** Tu versión de Omnibook y el botón para buscar (o instalar) la nueva. */
+@Composable
+private fun UpdateCard(state: AppState, actions: Actions) {
+    val u = state.update
+    val r = u.available
+    Column(Modifier.card().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Omnibook ${BuildConfig.VERSION_NAME}", style = Ty.name)
+            Text(
+                updateStatus(state),
+                style = Ty.meta.copy(color = if (r != null) Nord.Frost else if (u.error != null) Nord.Rose else Nord.Muted),
+            )
+        }
+        if (r != null) {
+            PrimaryButton("Actualizar a la ${r.version}", Modifier.fillMaxWidth()) { actions.openUpdate() }
+        } else {
+            PrimaryButton(if (u.checking) "Buscando…" else "Buscar actualizaciones", Modifier.fillMaxWidth(), enabled = !u.checking) {
+                actions.checkUpdate()
+            }
+        }
+        LinkText("Todas las versiones en GitHub", Ic.External) { actions.openUrl(Updater.RELEASES_PAGE) }
     }
 }
 
