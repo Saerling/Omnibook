@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import com.saerling.omnibook.data.Network
 import com.saerling.omnibook.ui.Actions
@@ -115,12 +117,14 @@ fun NetworksScreen(state: AppState, actions: Actions, nav: Nav, selected: Networ
             val web = LocalWebViews.current
             BackHandler(enabled = web?.canGoBack?.get(selected) == true) { web?.back(selected) }
             WebBar(selected, state, actions, Modifier.padding(top = 2.dp))
+            // Con el teclado abierto, la web se achica hasta su borde (así se ve dónde escribes).
+            val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
             WebPane(
                 selected,
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(bottom = DockSpace + navBottom)
+                    .padding(bottom = max(DockSpace + navBottom, imeBottom))
                     .clip(RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)),
             )
         } else if (!state.isConnected(selected)) {

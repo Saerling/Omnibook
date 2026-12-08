@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import com.saerling.omnibook.data.FeedFilter
 import com.saerling.omnibook.data.Mixer
@@ -193,7 +197,8 @@ private fun WebColumn(n: Network, onRemove: () -> Unit) {
             IconBtn(Ic.Refresh, "Recargar ${n.label}", { web?.reload(n) }, tint = Nord.Muted, iconSize = 16.dp)
             IconBtn(Ic.Close, "Quitar la columna ${n.label}", onRemove, tint = Nord.Muted, iconSize = 16.dp)
         }
-        WebPane(n, Modifier.weight(1f).fillMaxWidth().padding(bottom = 76.dp))
+        val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+        WebPane(n, Modifier.weight(1f).fillMaxWidth().padding(bottom = max(76.dp, imeBottom)))
     }
 }
 
