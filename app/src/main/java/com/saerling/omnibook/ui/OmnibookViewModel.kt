@@ -25,6 +25,8 @@ import com.saerling.omnibook.data.ScheduledPostWorker
 import com.saerling.omnibook.data.UpdateException
 import com.saerling.omnibook.data.YouTubeAccount
 import com.saerling.omnibook.data.bluesky.BlueskyException
+import com.saerling.omnibook.data.web.NeedsLogin
+import com.saerling.omnibook.data.web.WebSession
 import com.saerling.omnibook.data.youtube.YouTubeAuth
 import com.saerling.omnibook.data.youtube.YouTubeException
 import com.saerling.omnibook.data.youtube.YouTubeGrant
@@ -42,6 +44,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -63,6 +66,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             val first = c.settings.flow.first()
             _state.update { it.copy(settings = first) }
             if (c.bluesky.restore() != null) loadAccount()
+            updateWebSessions(load = false)
             c.youtubeStore.load()?.let { yt ->
                 c.youtubeConnected = true
                 _state.update { it.copy(youtube = yt) }
@@ -91,21 +95,56 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         }
     }
 
+    /** Cada red se pinta apenas llega (las webs tardan unos segundos más que Bluesky y YouTube). */
     override fun refresh() {
         viewModelScope.launch {
-            _state.update { it.copy(loading = true) }
             val nets = _state.value.visible()
-            val results = nets.map { n -> async { n to runCatching { source(n).feed(null) } } }.awaitAll()
-            _state.update { s ->
-                val pools = s.pools.filterKeys { it in nets }.toMutableMap()
-                val errors = HashMap<Network, String>()
-                for ((n, r) in results) {
-                    r.onSuccess { pools[n] = it }.onFailure { errors[n] = friendly(it) }
-                }
-                s.copy(loading = false, pools = pools, errors = errors)
-            }
+            _state.update { s -> s.copy(loading = true, pools = s.pools.filterKeys { it in nets }, errors = s.errors.filterKeys { it in nets }) }
+            nets.map { n ->
+                launch { loadPool(n) }
+            }.joinAll()
+            _state.update { it.copy(loading = false) }
             checkSession()
         }
+    }
+
+    private suspend fun loadPool(n: Network) {
+        val r = runCatching { source(n).feed(null) }
+        _state.update { s ->
+            s.copy(
+                pools = r.getOrNull()?.let { s.pools + (n to it) } ?: s.pools,
+                errors = r.exceptionOrNull()?.let { e -> s.errors + (n to friendly(e)) } ?: (s.errors - n),
+            )
+        }
+    }
+
+    /** Revisa en qué webs hay sesión (después de entrar o salir desde Redes) y carga las nuevas. */
+    override fun checkWebSessions() = updateWebSessions(load = true)
+
+    private fun updateWebSessions(load: Boolean) {
+        val now = Network.webs.filter { WebSession.usable(it) }.toSet()
+        val before = _state.value.webSessions
+        if (now == before) return
+        c.webSessions = now
+        (before - now).forEach { c.webSources[it]?.clearCache() }
+        val changed = (before - now) + (now - before)
+        _state.update { s ->
+            s.copy(
+                webSessions = now,
+                pools = s.pools - (before - now),
+                tabs = s.tabs - changed,
+                tabFeeds = s.tabFeeds.filterKeys { k -> changed.none { k.startsWith(it.mono + "|") } },
+            )
+        }
+        if (load) (now - before).forEach { n -> viewModelScope.launch { loadPool(n) } }
+    }
+
+    override fun consumeWebOpen() {
+        _state.update { it.copy(webOpen = null) }
+    }
+
+    private fun openInWeb(n: Network, url: String?) {
+        _state.update { it.copy(webOpen = n to (url ?: n.web)) }
     }
 
     override fun loadTabs(n: Network) {
@@ -155,6 +194,10 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     }
 
     override fun toggleLike(p: Post) {
+        if (p.network.isWeb) {
+            openInWeb(p.network, p.url)
+            return
+        }
         val target = !p.liked
         updatePost(p.id) { it.copy(liked = target, likes = (it.likes + if (target) 1 else -1).coerceAtLeast(0)) }
         viewModelScope.launch {
@@ -168,6 +211,10 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     }
 
     override fun toggleRepost(p: Post) {
+        if (p.network.isWeb) {
+            openInWeb(p.network, p.url)
+            return
+        }
         if (c.source(p.network)?.canRepost != true) {
             toast("${p.network.label} no tiene republicar.")
             return
@@ -203,7 +250,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             aff["n:" + p.network.mono] = (aff["n:" + p.network.mono] ?: 0) + 1
             s.copy(affinity = aff.entries.sortedByDescending { it.value }.take(300).associate { it.key to it.value })
         }
-        p.url?.let { openUrl(it) }
+        if (p.network.isWeb) openInWeb(p.network, p.url) else p.url?.let { openUrl(it) }
     }
 
     override fun share(p: Post) {
@@ -302,6 +349,11 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     }
 
     override fun follow(author: Author, n: Network) {
+        if (n.isWeb) {
+            val h = author.handle.removePrefix("@")
+            openInWeb(n, if (n == Network.THREADS) "https://www.threads.com/@$h" else n.web.substringBefore("/home").trimEnd('/') + "/" + (if (n == Network.TIKTOK) "@$h" else h))
+            return
+        }
         val key = author.key
         val already = key in _state.value.followed
         _state.update { it.copy(followed = if (already) it.followed - key else it.followed + key) }
@@ -686,6 +738,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             12501, 16 -> "Se canceló el permiso de Google."
             else -> "Google respondió con el código ${e.statusCode}."
         }
+        is NeedsLogin -> e.message ?: "Inicia sesión desde Redes."
         is IOException -> "Sin conexión a internet."
         else -> e.message ?: "Algo salió mal."
     }

@@ -64,17 +64,21 @@ data class AppState(
     val loginBusy: Boolean = false,
     val loginError: String? = null,
     val update: UpdateState = UpdateState(),
+    /** Webs con sesión (TikTok siempre: muestra «Para ti» sin cuenta). */
+    val webSessions: Set<Network> = emptySet(),
+    /** Publicación o perfil para abrir en la web de su red, dentro de la app. */
+    val webOpen: Pair<Network, String>? = null,
 )
 
-/** Bluesky o YouTube con cuenta conectada. Las redes web no cuentan: se ven en su propia web. */
+/** Bluesky o YouTube con cuenta conectada; Threads, Instagram, X y TikTok con su sesión web. */
 fun AppState.isConnected(n: Network): Boolean = when (n) {
     Network.BLUESKY -> account != null
     Network.YOUTUBE -> youtube != null
-    else -> false
+    else -> n in webSessions
 }
 
 /** Las redes que aportan publicaciones a Omnibook (feed mezclado, búsqueda, actividad). */
-fun AppState.visible(): List<Network> = Network.apis.filter { isConnected(it) }
+fun AppState.visible(): List<Network> = Network.entries.filter { isConnected(it) }
 fun AppState.unread(n: Network): Int = if (n in seen || !isConnected(n)) 0 else (pools[n]?.size ?: 0).coerceAtMost(99)
 fun AppState.totalUnread(): Int = visible().sumOf { unread(it) }
 fun AppState.hasNewActivity(): Boolean = !activityRead && activity.any { it.isNew }
@@ -84,14 +88,17 @@ fun tabKey(n: Network, tabId: String?): String = "${n.mono}|${tabId ?: ""}"
 /** Videos para la pestaña Videos: los de Bluesky y los Shorts de tus suscripciones de YouTube. */
 fun AppState.videos(): List<Post> = visible()
     .flatMap { pools[it].orEmpty() }
-    .filter { p -> val v = p.video; v != null && (v.vertical || p.network == Network.BLUESKY) }
+    .filter { p ->
+        val v = p.video
+        v != null && (v.vertical || p.network == Network.BLUESKY || (p.network.isWeb && v.playlist != null))
+    }
     .sortedByDescending { it.createdAt }
 
 enum class Tab(val label: String) { HOME("Inicio"), NETWORKS("Redes"), VIDEOS("Videos"), SEARCH("Buscar"), ACTIVITY("Actividad") }
 
 enum class Pref { DEDUPE, HIDE_REPOSTS, BLUR }
 
-data class ReplyTarget(val ref: PostRef?, val network: Network, val who: String, val text: String)
+data class ReplyTarget(val ref: PostRef?, val network: Network, val who: String, val text: String, val url: String? = null)
 
 data class PublishRequest(
     val text: String,
@@ -146,6 +153,8 @@ interface Actions {
     fun youTubeConsentResult(data: Intent?) {}
     fun consumeYouTubeConsent() {}
     fun disconnectYouTube() {}
+    fun checkWebSessions() {}
+    fun consumeWebOpen() {}
     fun checkUpdate() {}
     fun openUpdate() {}
     fun installUpdate() {}

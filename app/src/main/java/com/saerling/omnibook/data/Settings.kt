@@ -41,7 +41,7 @@ class SettingsStore(private val context: Context) {
         val d = MixSettings()
         val off = p[OFF] ?: emptySet()
         return MixSettings(
-            weights = Network.entries.associateWith { p[intPreferencesKey("w_${it.mono}")] ?: it.defaultWeight },
+            weights = Network.entries.associateWith { p[intPreferencesKey("w2_${it.mono}")] ?: it.defaultWeight },
             enabled = Network.entries.filter { it.mono !in off }.toSet(),
             order = p[ORDER]?.let { o -> FeedOrder.entries.firstOrNull { it.name == o } } ?: d.order,
             dedupe = p[DEDUPE] ?: d.dedupe,
@@ -57,7 +57,7 @@ class SettingsStore(private val context: Context) {
     }
 
     private fun encode(s: MixSettings, p: MutablePreferences) {
-        Network.entries.forEach { p[intPreferencesKey("w_${it.mono}")] = s.weights[it] ?: it.defaultWeight }
+        Network.entries.forEach { p[intPreferencesKey("w2_${it.mono}")] = s.weights[it] ?: it.defaultWeight }
         p[OFF] = Network.entries.filter { it !in s.enabled }.map { it.mono }.toSet()
         p[ORDER] = s.order.name
         p[DEDUPE] = s.dedupe
@@ -106,7 +106,7 @@ class SettingsStore(private val context: Context) {
         val FEEDS = stringPreferencesKey("feeds")
         val RECENTS = stringPreferencesKey("recientes")
         val HIDDEN = stringSetPreferencesKey("columnas_ocultas_v2")
-        val DESKTOP = stringSetPreferencesKey("web_escritorio")
+        val DESKTOP = stringSetPreferencesKey("web_escritorio_v2")
         val SAVED = stringSetPreferencesKey("guardados")
         val AFFINITY = stringPreferencesKey("afinidad")
     }

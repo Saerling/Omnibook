@@ -1,6 +1,9 @@
 package com.saerling.omnibook.ui.screens
 
 import android.graphics.Color as AndroidColor
+import android.net.Uri
+import android.webkit.CookieManager
+import com.saerling.omnibook.data.web.WebSession
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,7 +63,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.saerling.omnibook.data.Network
@@ -117,6 +123,10 @@ fun VideosScreen(state: AppState, actions: Actions, nav: Nav, startId: String?) 
         add("all" to "Todo")
         if (state.isConnected(Network.BLUESKY)) add("bs" to "Bluesky")
         if (state.isConnected(Network.YOUTUBE)) add("yt" to "Shorts")
+        if (state.isConnected(Network.TIKTOK)) add("tt" to "TikTok")
+        if (state.isConnected(Network.INSTAGRAM)) add("ig" to "Reels")
+        if (state.isConnected(Network.X)) add("x" to "X")
+        if (state.isConnected(Network.THREADS)) add("th" to "Threads")
     }
     val youtube = current?.video?.youtubeId != null
 
@@ -370,7 +380,7 @@ private fun VideoPage(p: Post, playing: Boolean, onTap: () -> Unit, onProgress: 
         Pic(v.cover, Modifier.fillMaxSize())
         val playlist = v.playlist
         if (playlist != null) {
-            HlsPlayer(playlist, playing, report, Modifier.fillMaxSize())
+            HlsPlayer(playlist, playing, report, Modifier.fillMaxSize(), fit = !v.vertical)
         } else {
             // Sin archivo (solo pasa en las capturas de prueba): el avance se simula.
             val total = remember(p.id) { parseDuration(v.duration) }
@@ -391,11 +401,22 @@ private fun VideoPage(p: Post, playing: Boolean, onTap: () -> Unit, onProgress: 
 /** Reproductor real para los videos de Bluesky (HLS). */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun HlsPlayer(url: String, playing: Boolean, onProgress: (Float, String) -> Unit, modifier: Modifier) {
+private fun HlsPlayer(url: String, playing: Boolean, onProgress: (Float, String) -> Unit, modifier: Modifier, fit: Boolean = false) {
     val context = LocalContext.current
     val report by rememberUpdatedState(onProgress)
     val player = remember(url) {
-        ExoPlayer.Builder(context).build().apply {
+        // TikTok solo entrega el video con su sesión (cookies) y desde su página (Referer).
+        val headers = if (Uri.parse(url).host.orEmpty().contains("tiktok")) {
+            mapOf("Referer" to "https://www.tiktok.com/") +
+                (runCatching { CookieManager.getInstance().getCookie("https://www.tiktok.com") }.getOrNull()?.let { mapOf("Cookie" to it) } ?: emptyMap())
+        } else {
+            emptyMap()
+        }
+        val http = DefaultHttpDataSource.Factory()
+            .setUserAgent(WebSession.DESKTOP_UA)
+            .setAllowCrossProtocolRedirects(true)
+            .setDefaultRequestProperties(headers)
+        ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http))).build().apply {
             setMediaItem(MediaItem.fromUri(url))
             repeatMode = Player.REPEAT_MODE_ONE
             prepare()
@@ -414,7 +435,7 @@ private fun HlsPlayer(url: String, playing: Boolean, onProgress: (Float, String)
         factory = { ctx ->
             PlayerView(ctx).apply {
                 useController = false
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                resizeMode = if (fit) AspectRatioFrameLayout.RESIZE_MODE_FIT else AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 setShutterBackgroundColor(AndroidColor.TRANSPARENT)
                 this.player = player
             }

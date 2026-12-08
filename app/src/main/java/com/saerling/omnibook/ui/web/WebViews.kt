@@ -240,8 +240,9 @@ class WebViews(private val context: Context) {
                         return true
                     }
                     if (!request.isForMainFrame || allowed(n, host)) return false
-                    // Enlaces a otros sitios: a tu navegador. Lo que la web navega sola (flujos de inicio de sesión) se queda.
-                    if (request.hasGesture() || request.isRedirect) {
+                    // Enlaces que tocas hacia otros sitios: a tu navegador. Lo que la web navega sola
+                    // (redirecciones de inicio de sesión, verificaciones) se queda adentro.
+                    if (request.hasGesture() && !request.isRedirect) {
                         onExternal(uri.toString())
                         return true
                     }
@@ -336,8 +337,7 @@ class WebViews(private val context: Context) {
     }
 
     companion object {
-        private const val DESKTOP_UA =
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        private const val DESKTOP_UA = com.saerling.omnibook.data.web.WebSession.DESKTOP_UA
         private const val PAUSE_MEDIA =
             "document.querySelectorAll('video,audio').forEach(function(m){try{m.pause()}catch(e){}})"
 

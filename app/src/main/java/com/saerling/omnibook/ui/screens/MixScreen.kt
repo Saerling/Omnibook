@@ -194,7 +194,8 @@ fun MixScreen(
                         status = when (n) {
                             Network.BLUESKY -> "conectada · @${state.account?.handle ?: ""}"
                             Network.YOUTUBE -> "conectado · ${state.youtube?.title ?: ""}"
-                            else -> "conectada"
+                            Network.TIKTOK -> if (web?.hasSession(n) == true) "con tu sesión" else "sin sesión · Para ti público"
+                            else -> "con tu sesión web"
                         },
                         onToggle = { actions.setEnabled(n, it) },
                         onDrag = { live = live + (n to it) },

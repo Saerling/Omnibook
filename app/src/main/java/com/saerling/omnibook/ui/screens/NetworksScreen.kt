@@ -68,6 +68,7 @@ import com.saerling.omnibook.ui.unread
 import com.saerling.omnibook.ui.web.LocalWebViews
 import com.saerling.omnibook.ui.web.WebBar
 import com.saerling.omnibook.ui.web.WebPane
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 /** Lo que deja libre el dock flotante al pie de la pantalla. */
@@ -78,7 +79,18 @@ val DockSpace = 92.dp
  * Threads, Instagram, X y TikTok con su web oficial y tu sesión.
  */
 @Composable
-fun NetworksScreen(state: AppState, actions: Actions, nav: Nav, selected: Network, onSelect: (Network) -> Unit) {
+fun NetworksScreen(
+    state: AppState,
+    actions: Actions,
+    nav: Nav,
+    selected: Network,
+    webMode: Boolean,
+    onWebMode: (Boolean) -> Unit,
+    onSelect: (Network) -> Unit,
+) {
+    val connected = state.isConnected(selected)
+    // Las redes sin API muestran su web mientras no hay sesión, o si pides verla.
+    val showWeb = selected.isWeb && (webMode || !connected)
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // Primero las que entran por API, después las webs. La elegida siempre queda a la vista.
     val order = remember { Network.apis + Network.webs }
@@ -112,9 +124,28 @@ fun NetworksScreen(state: AppState, actions: Actions, nav: Nav, selected: Networ
                 }
             }
             if (selected.isApi) IconBtn(Ic.External, "Abrir la app de ${selected.label}", { actions.openNetworkApp(selected) })
+            if (selected.isWeb && connected) {
+                IconBtn(
+                    if (webMode) Ic.Layers else Ic.Globe,
+                    if (webMode) "Ver el feed de ${selected.label} en Omnibook" else "Abrir la web de ${selected.label}",
+                    { onWebMode(!webMode) },
+                )
+            }
         }
-        if (selected.isWeb) {
+        if (showWeb) {
             val web = LocalWebViews.current
+            if (!connected) {
+                // Mientras entras, se revisa la sesión: apenas exista, aparece tu feed aquí y en Todo.
+                LaunchedEffect(selected) {
+                    while (true) {
+                        delay(2000)
+                        actions.checkWebSessions()
+                    }
+                }
+                Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp)) {
+                    InfoBanner("Inicia sesión en ${selected.label} aquí. Cuando entres, tu feed aparece en Omnibook y en Todo.", null) {}
+                }
+            }
             BackHandler(enabled = web?.canGoBack?.get(selected) == true) { web?.back(selected) }
             WebBar(selected, state, actions, Modifier.padding(top = 2.dp))
             // Con el teclado abierto, la web se achica hasta su borde (así se ve dónde escribes).
@@ -127,7 +158,7 @@ fun NetworksScreen(state: AppState, actions: Actions, nav: Nav, selected: Networ
                     .padding(bottom = max(DockSpace + navBottom, imeBottom))
                     .clip(RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)),
             )
-        } else if (!state.isConnected(selected)) {
+        } else if (!connected) {
             ConnectCard(selected, state, actions, nav, Modifier.weight(1f))
         } else {
             NativeFeed(selected, state, actions, nav, Modifier.weight(1f))

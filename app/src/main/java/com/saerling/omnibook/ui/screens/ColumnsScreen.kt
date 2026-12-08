@@ -63,6 +63,7 @@ import com.saerling.omnibook.ui.theme.Nord
 import com.saerling.omnibook.ui.theme.Ty
 import com.saerling.omnibook.ui.totalUnread
 import com.saerling.omnibook.ui.unread
+import com.saerling.omnibook.ui.isConnected
 import com.saerling.omnibook.ui.visible
 import com.saerling.omnibook.ui.web.LocalWebViews
 import com.saerling.omnibook.ui.web.WebPane
@@ -73,7 +74,7 @@ fun ColumnsScreen(state: AppState, actions: Actions, nav: Nav) {
     val s = state.settings
     val visible = state.visible()
     // Columnas: las redes conectadas por API y las webs, menos las que quitaste.
-    val available = visible + Network.webs
+    val available = (visible + Network.webs).distinct()
     val columns = available.filter { it !in s.hiddenColumns }
     val hidden = available.filter { it in s.hiddenColumns }
     var query by rememberSaveable { mutableStateOf("") }
@@ -152,10 +153,14 @@ fun ColumnsScreen(state: AppState, actions: Actions, nav: Nav) {
                     )
                 }
                 items(columns, key = { it.mono }) { n ->
-                    if (n.isWeb) {
+                    if (n.isWeb && !state.isConnected(n)) {
                         WebColumn(n) { actions.setColumnHidden(n, true) }
                     } else {
-                        val tab = state.tabs[n]?.firstOrNull()?.label ?: if (n == Network.YOUTUBE) "Suscripciones" else "Siguiendo"
+                        val tab = state.tabs[n]?.firstOrNull()?.label ?: when (n) {
+                            Network.YOUTUBE -> "Suscripciones"
+                            Network.BLUESKY -> "Siguiendo"
+                            else -> "Inicio"
+                        }
                         FeedColumn(
                             name = n.label,
                             sub = "$tab · ${state.unread(n)} nuevos",

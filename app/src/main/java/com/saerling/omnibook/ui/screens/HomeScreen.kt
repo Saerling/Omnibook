@@ -57,6 +57,7 @@ import com.saerling.omnibook.ui.components.PostCard
 import com.saerling.omnibook.ui.components.ScreenHeader
 import com.saerling.omnibook.ui.components.Wordmark
 import com.saerling.omnibook.ui.components.tint
+import com.saerling.omnibook.ui.isConnected
 import com.saerling.omnibook.ui.isSaved
 import com.saerling.omnibook.ui.theme.Ic
 import com.saerling.omnibook.ui.theme.Nord
@@ -151,6 +152,14 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
                     item(key = "conectar-yt") {
                         InfoBanner("Conecta YouTube para sumar los videos nuevos de tus suscripciones.", "Conectar", Network.YOUTUBE.tint) {
                             actions.connectYouTube()
+                        }
+                    }
+                }
+                val sinSesion = listOf(Network.THREADS, Network.INSTAGRAM, Network.X).filter { !state.isConnected(it) }
+                if (sinSesion.isNotEmpty()) {
+                    item(key = "webs-sin-sesion") {
+                        InfoBanner("Entra a ${sinSesion.joinToString(", ") { it.label }} desde Redes para sumarlas a tu feed.", "Entrar") {
+                            nav.openWeb(sinSesion.first(), null)
                         }
                     }
                 }

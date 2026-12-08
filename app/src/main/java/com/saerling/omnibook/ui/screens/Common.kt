@@ -59,7 +59,7 @@ fun orderLabel(o: FeedOrder): String = when (o) {
     FeedOrder.SMART -> "lo que más abres"
 }
 
-fun replyTarget(p: Post): ReplyTarget = ReplyTarget(p.ref, p.network, p.author.name, p.text)
+fun replyTarget(p: Post): ReplyTarget = ReplyTarget(p.ref, p.network, p.author.name, p.text, p.url)
 
 /** Chip de fuente: activa o apaga una red en el feed mezclado (área táctil de 44 dp). */
 @Composable

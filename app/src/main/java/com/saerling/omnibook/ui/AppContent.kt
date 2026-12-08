@@ -99,10 +99,12 @@ fun AppContent(
     var loginOpen by rememberSaveable { mutableStateOf(false) }
     var lastToast by remember { mutableStateOf("") }
     var netSel by rememberSaveable { mutableStateOf(startNetwork) }
+    // En Threads, Instagram, X y TikTok: su feed en Omnibook o su web (para entrar, dar me gusta, responder…).
+    var webMode by rememberSaveable { mutableStateOf(false) }
 
     // Las webs de Threads, Instagram, X y TikTok viven aquí mientras la app está abierta.
     val context = LocalContext.current
-    val web = remember { WebViews(context) }
+    val web = remember { WebViews(context).also { it.setDesktop(state.settings.desktopWeb) } }
     val latestActions by rememberUpdatedState(actions)
     var pendingFiles by remember { mutableStateOf<((Array<Uri>?) -> Unit)?>(null) }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -130,7 +132,10 @@ fun AppContent(
         val observer = LifecycleEventObserver { _, e ->
             when (e) {
                 Lifecycle.Event.ON_PAUSE -> web.pauseAll()
-                Lifecycle.Event.ON_RESUME -> web.resumeVisible()
+                Lifecycle.Event.ON_RESUME -> {
+                    web.resumeVisible()
+                    latestActions.checkWebSessions()
+                }
                 else -> Unit
             }
         }
@@ -145,12 +150,26 @@ fun AppContent(
             .onFailure { actions.youTubeConsentResult(null) }
     }
 
+    fun goWeb(n: Network, url: String?) {
+        netSel = n
+        webMode = true
+        tab = Tab.NETWORKS
+        showMix = false
+        publishOpen = false
+        if (url != null) web.load(n, url)
+    }
+
     val nav = remember {
         Nav(
             openCompose = { reply ->
-                publishArgs = Overlay.Publish("", reply)
-                publishKey++
-                publishOpen = true
+                if (reply != null && reply.network.isWeb) {
+                    // Responder en esas redes se hace en su web, sobre la misma publicación.
+                    goWeb(reply.network, reply.url)
+                } else {
+                    publishArgs = Overlay.Publish("", reply)
+                    publishKey++
+                    publishOpen = true
+                }
             },
             openMix = { showMix = true },
             openVideos = { id ->
@@ -165,17 +184,16 @@ fun AppContent(
                 publishOpen = false
             },
             openLogin = { loginOpen = true },
-            openWeb = { n, url ->
-                netSel = n
-                tab = Tab.NETWORKS
-                showMix = false
-                publishOpen = false
-                if (url != null) web.load(n, url)
-            },
+            openWeb = { n, url -> goWeb(n, url) },
         )
     }
 
     LaunchedEffect(state.account) { if (state.account != null) loginOpen = false }
+    LaunchedEffect(state.webOpen) {
+        val (n, url) = state.webOpen ?: return@LaunchedEffect
+        actions.consumeWebOpen()
+        goWeb(n, url)
+    }
 
     BackHandler(enabled = publishOpen || showMix || tab != Tab.HOME) {
         when {
@@ -210,7 +228,10 @@ fun AppContent(
         ) { t ->
             when (t) {
                 Tab.HOME -> if (wide) ColumnsScreen(state, actions, nav) else HomeScreen(state, actions, nav)
-                Tab.NETWORKS -> NetworksScreen(state, actions, nav, netSel) { netSel = it }
+                Tab.NETWORKS -> NetworksScreen(state, actions, nav, netSel, webMode, { webMode = it }) {
+                    netSel = it
+                    webMode = false
+                }
                 Tab.VIDEOS -> VideosScreen(state, actions, nav, videoId)
                 Tab.SEARCH -> SearchScreen(state, actions, nav)
                 Tab.ACTIVITY -> ActivityScreen(state, actions, nav)

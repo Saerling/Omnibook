@@ -3,6 +3,8 @@ package com.saerling.omnibook.data
 import android.content.Context
 import com.saerling.omnibook.data.bluesky.BlueskyClient
 import com.saerling.omnibook.data.bluesky.BlueskySource
+import com.saerling.omnibook.data.web.Harvester
+import com.saerling.omnibook.data.web.WebFeedSource
 import com.saerling.omnibook.data.youtube.YouTubeAuth
 import com.saerling.omnibook.data.youtube.YouTubeClient
 import com.saerling.omnibook.data.youtube.YouTubeSource
@@ -22,6 +24,12 @@ class AppContainer(context: Context) {
     val youtube = YouTubeClient(youtubeAuth)
     val youtubeSource = YouTubeSource(youtube)
     val updater = Updater(app)
+    val harvester = Harvester(app)
+    val webSources: Map<Network, WebFeedSource> = Network.webs.associateWith { WebFeedSource(it, harvester) }
+
+    /** Webs con sesión (o TikTok, que muestra «Para ti» sin cuenta). Lo actualiza el ViewModel. */
+    @Volatile
+    var webSessions: Set<Network> = emptySet()
 
     @Volatile
     var youtubeConnected: Boolean = false
@@ -29,7 +37,7 @@ class AppContainer(context: Context) {
     fun isConnected(n: Network): Boolean = when (n) {
         Network.BLUESKY -> bluesky.session != null
         Network.YOUTUBE -> youtubeConnected
-        else -> false
+        else -> n in webSessions
     }
 
     /** La fuente de una red conectada por API; null para las que se ven en su web. */
@@ -37,7 +45,7 @@ class AppContainer(context: Context) {
         !isConnected(n) -> null
         n == Network.BLUESKY -> blueskySource
         n == Network.YOUTUBE -> youtubeSource
-        else -> null
+        else -> webSources[n]
     }
 
     suspend fun publish(

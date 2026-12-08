@@ -31,15 +31,15 @@ enum class Network(
 ) {
     THREADS(
         "th", "Threads", 0xFFECEFF4, 0xFF242933, Kind.WEB, 500, "com.instagram.barcelona",
-        "https://www.threads.com/", listOf("threads.com", "threads.net", "instagram.com", "facebook.com", "meta.com"), "Threads", 0,
+        "https://www.threads.com/", listOf("threads.com", "threads.net", "instagram.com", "facebook.com", "meta.com"), "Threads", 30,
     ),
     INSTAGRAM(
         "ig", "Instagram", 0xFFB48EAD, 0xFF242933, Kind.WEB, 2200, "com.instagram.android",
-        "https://www.instagram.com/", listOf("instagram.com", "facebook.com", "meta.com"), "Reels · Instagram", 0,
+        "https://www.instagram.com/", listOf("instagram.com", "facebook.com", "meta.com"), "Reels · Instagram", 30,
     ),
     X(
         "x", "X", 0xFF5B677F, 0xFFECEFF4, Kind.WEB, 280, "com.twitter.android",
-        "https://x.com/home", listOf("x.com", "twitter.com"), "X", 0,
+        "https://x.com/home", listOf("x.com", "twitter.com"), "X", 35,
     ),
     BLUESKY(
         "bs", "Bluesky", 0xFF88C0D0, 0xFF242933, Kind.API, 300, "xyz.blueskyweb.app",
@@ -47,7 +47,7 @@ enum class Network(
     ),
     TIKTOK(
         "tt", "TikTok", 0xFFEBCB8B, 0xFF242933, Kind.WEB, 2200, "com.zhiliaoapp.musically",
-        "https://www.tiktok.com/", listOf("tiktok.com", "tiktokv.com"), "TikTok", 0,
+        "https://www.tiktok.com/", listOf("tiktok.com", "tiktokv.com"), "TikTok", 20,
     ),
     YOUTUBE(
         "yt", "YouTube", 0xFFD08770, 0xFF242933, Kind.API, 10000, "com.google.android.youtube",
@@ -222,7 +222,7 @@ data class MixSettings(
     /** Redes que no se muestran como columna en tablet. */
     val hiddenColumns: Set<Network> = emptySet(),
     /** Webs abiertas en modo escritorio (útil si la versión móvil insiste en mandarte a la app). */
-    val desktopWeb: Set<Network> = emptySet(),
+    val desktopWeb: Set<Network> = Network.webs.toSet(),
     val saved: Set<String> = emptySet(),
     val affinity: Map<String, Int> = emptyMap(),
 )
