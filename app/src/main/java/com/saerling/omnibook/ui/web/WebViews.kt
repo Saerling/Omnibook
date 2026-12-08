@@ -15,6 +15,7 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -178,7 +179,17 @@ class WebViews(private val context: Context) {
         v.onPause()
     }
 
-    private fun userAgent(n: Network): String? = if (n in desktop) DESKTOP_UA else null
+    /**
+     * El de Chrome para Android, sin la marca «wv» de WebView: con ella algunas redes insisten
+     * más en mandarte a su app. (Google igual bloquea su inicio de sesión aquí; eso no cambia.)
+     */
+    private val mobileUa: String? by lazy {
+        runCatching {
+            WebSettings.getDefaultUserAgent(context).replace("; wv", "").replace(Regex("Version/[\\d.]+ "), "")
+        }.getOrNull()
+    }
+
+    private fun userAgent(n: Network): String? = if (n in desktop) DESKTOP_UA else mobileUa
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun create(n: Network): WebView = WebView(context).apply {

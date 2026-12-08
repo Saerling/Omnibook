@@ -18,8 +18,11 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,8 +34,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +66,7 @@ import com.saerling.omnibook.ui.unread
 import com.saerling.omnibook.ui.web.LocalWebViews
 import com.saerling.omnibook.ui.web.WebBar
 import com.saerling.omnibook.ui.web.WebPane
+import kotlinx.coroutines.flow.first
 
 /** Lo que deja libre el dock flotante al pie de la pantalla. */
 val DockSpace = 92.dp
@@ -72,15 +78,34 @@ val DockSpace = 92.dp
 @Composable
 fun NetworksScreen(state: AppState, actions: Actions, nav: Nav, selected: Network, onSelect: (Network) -> Unit) {
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // Primero las que entran por API, después las webs. La elegida siempre queda a la vista.
+    val order = remember { Network.apis + Network.webs }
+    val pills = rememberLazyListState()
+    LaunchedEffect(selected) {
+        snapshotFlow { pills.layoutInfo.visibleItemsInfo.isNotEmpty() }.first { it }
+        val index = order.indexOf(selected) + 1
+        val info = pills.layoutInfo
+        val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+        val end = info.viewportEndOffset - info.afterContentPadding
+        when {
+            item == null -> pills.animateScrollToItem(index)
+            item.offset < 0 -> pills.animateScrollBy(item.offset.toFloat())
+            item.offset + item.size > end -> pills.animateScrollBy((item.offset + item.size - end).toFloat())
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            LazyRow(
+                Modifier.weight(1f),
+                state = pills,
+                contentPadding = PaddingValues(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text("Redes", style = Ty.wordmark.copy(fontSize = 22.sp), modifier = Modifier.padding(start = 6.dp, end = 6.dp))
-                Network.entries.forEach { n ->
+                item(key = "titulo") {
+                    Text("Redes", style = Ty.wordmark.copy(fontSize = 22.sp), modifier = Modifier.padding(start = 6.dp, end = 6.dp))
+                }
+                items(order, key = { it.mono }) { n ->
                     NetPill(n, n == selected, if (n.isApi) state.unread(n) else 0) { onSelect(n) }
                 }
             }

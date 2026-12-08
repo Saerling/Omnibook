@@ -214,7 +214,7 @@ private fun PostBody(
             }
             if (title != null) Text(title, style = Ty.title, modifier = Modifier.padding(top = 10.dp))
             val views = post.views
-            if (views != null) Text("${fmt(views)} vistas", style = Ty.meta, modifier = Modifier.padding(top = 4.dp))
+            if (views != null && compact) Text("${fmt(views)} vistas", style = Ty.meta, modifier = Modifier.padding(top = 4.dp))
         }
         m is Media.Video -> {
             val h = if (compact) 142.dp else 172.dp

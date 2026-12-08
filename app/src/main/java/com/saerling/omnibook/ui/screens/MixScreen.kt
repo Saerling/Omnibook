@@ -451,7 +451,7 @@ private fun AccountCard(state: AppState, onConnect: () -> Unit, onLogout: () -> 
                 }
             }
             Text(
-                "Conéctala con una contraseña de app: tu feed, la búsqueda, la actividad y lo que publiques pasan a ser reales.",
+                "Conéctala con una contraseña de app para sumar tu timeline, tus feeds fijados, la búsqueda, tus notificaciones y publicar.",
                 style = Ty.small.copy(color = Nord.Snow3, fontSize = 13.sp, lineHeight = 18.sp),
             )
             PrimaryButton("Conectar Bluesky", Modifier.fillMaxWidth(), onClick = onConnect)

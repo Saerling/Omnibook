@@ -378,7 +378,7 @@ fun ComposeScreen(
                                 val enabled = reply == null
                                 val hint = when {
                                     n == Network.YOUTUBE -> "comentario"
-                                    n.isApi -> "${n.charLimit} car. · directo"
+                                    n.isApi -> "${n.charLimit} · directo"
                                     else -> "${n.charLimit} · su editor"
                                 }
                                 TargetTile(n, n in on, enabled || n in on, hint, Modifier.weight(1f)) {

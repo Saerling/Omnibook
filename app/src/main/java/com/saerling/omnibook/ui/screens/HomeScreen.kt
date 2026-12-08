@@ -94,7 +94,7 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
             },
         )
 
-        Row(
+        if (visible.isNotEmpty()) Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -115,8 +115,8 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
             }
         }
         val parts = visible.filter { it in sources && it in state.settings.enabled }.map { it.tint to (state.settings.weights[it] ?: 0) }
-        MixBar(parts, Modifier.padding(horizontal = 16.dp).padding(top = 2.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (visible.isNotEmpty()) MixBar(parts, Modifier.padding(horizontal = 16.dp).padding(top = 2.dp))
+        if (visible.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "${orderLabel(state.settings.order)} · ${sources.size}/${visible.size} fuentes",
                 style = Ty.meta,
