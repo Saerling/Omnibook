@@ -148,11 +148,23 @@ private fun MoreMenu(post: Post, actions: Actions) {
     val clipboard = LocalClipboardManager.current
     Box {
         IconBtn(Ic.Dots, "Más opciones", { open = true }, modifier = Modifier.offset(x = 12.dp), tint = Nord.Muted, iconSize = 18.dp)
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        val pages = LocalPageNav.current
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Nord.Raised) {
+            DropdownMenuItem(text = { Text("Ver publicación") }, onClick = { open = false; pages.post(post) })
+            DropdownMenuItem(text = { Text("Ver perfil de ${post.author.name}") }, onClick = { open = false; pages.profile(post.author, post.network) })
+            DropdownMenuItem(text = { Text("Publicar en mis redes") }, onClick = {
+                open = false
+                pages.compose(listOfNotNull(post.url).joinToString("") { "\n\n$it" })
+            })
             DropdownMenuItem(text = { Text("Abrir en ${post.network.label}") }, onClick = { open = false; actions.open(post) })
             DropdownMenuItem(text = { Text("Compartir") }, onClick = { open = false; actions.share(post) })
+            if (post.text.isNotBlank()) DropdownMenuItem(text = { Text("Copiar texto") }, onClick = {
+                open = false
+                clipboard.setText(AnnotatedString(post.text))
+                actions.toast("Texto copiado")
+            })
             val url = post.url
-            if (url != null && post.ref != null) {
+            if (url != null) {
                 DropdownMenuItem(text = { Text("Copiar enlace") }, onClick = {
                     open = false
                     clipboard.setText(AnnotatedString(url))
@@ -191,7 +203,7 @@ private fun PostBody(
         }
         m is Media.Video && !m.vertical -> {
             val title = post.title
-            if (title == null && post.text.isNotBlank()) Text(post.text, style = text, modifier = Modifier.padding(bottom = 10.dp))
+            if (title == null && post.text.isNotBlank()) PostText(post, text, Modifier.padding(bottom = 10.dp))
             // Los videos de YouTube se reproducen aquí mismo, con su reproductor oficial.
             val ytId = m.youtubeId
             var inline by remember(post.id) { mutableStateOf(false) }
@@ -240,7 +252,7 @@ private fun PostBody(
                     }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (post.text.isNotBlank()) Text(post.text, style = text, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    if (post.text.isNotBlank()) PostText(post, text, maxLines = 4)
                     val sound = post.sound
                     if (sound != null) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -254,7 +266,7 @@ private fun PostBody(
             }
         }
         else -> {
-            if (post.text.isNotBlank()) Text(post.text, style = text)
+            if (post.text.isNotBlank()) PostText(post, text)
             when (m) {
                 is Media.Images -> Sensitive(hidden, onReveal) { ImagesBlock(m, compact) { if (!post.liked) actions.toggleLike(post) } }
                 is Media.Link -> LinkCard(m) { if (post.ref != null) actions.openUrl(m.url) else actions.open(post) }

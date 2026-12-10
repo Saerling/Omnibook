@@ -30,6 +30,12 @@ data class YtChannel(val id: String, val title: String, val handle: String?, val
  * Cloud (10.000 unidades al día gratis): leer cuesta 1, buscar 100, dar me gusta o comentar 50.
  */
 class YouTubeClient(private val auth: YouTubeAuth) {
+    /** Con una clave de API se lee YouTube sin iniciar sesión (no hay suscripciones, me gusta ni comentarios). */
+    @Volatile
+    var apiKey: String? = null
+
+    val keyOnly: Boolean get() = apiKey != null
+
     private val http = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(40, TimeUnit.SECONDS)
@@ -42,6 +48,13 @@ class YouTubeClient(private val auth: YouTubeAuth) {
         query: List<Pair<String, String>>,
         body: JsonObject? = null,
     ): JsonObject = withContext(Dispatchers.IO) {
+        val key = apiKey
+        if (key != null) {
+            if (method != "GET" || query.any { it.first == "mine" || it.first == "myRating" }) {
+                throw YouTubeException("Con la clave de API solo se puede ver. Para esto, conecta YouTube con tu cuenta de Google.", 403, "keyOnly")
+            }
+            return@withContext raw(method, path, query + ("key" to key), body, null)
+        }
         try {
             raw(method, path, query, body, auth.token())
         } catch (e: YouTubeException) {
@@ -54,7 +67,7 @@ class YouTubeClient(private val auth: YouTubeAuth) {
         }
     }
 
-    private fun raw(method: String, path: String, query: List<Pair<String, String>>, body: JsonObject?, token: String): JsonObject {
+    private fun raw(method: String, path: String, query: List<Pair<String, String>>, body: JsonObject?, token: String?): JsonObject {
         val url = buildString {
             append(BASE).append(path)
             if (query.isNotEmpty()) {
@@ -62,7 +75,8 @@ class YouTubeClient(private val auth: YouTubeAuth) {
                 append(query.joinToString("&") { (k, v) -> k + "=" + URLEncoder.encode(v, "UTF-8") })
             }
         }
-        val rb = Request.Builder().url(url).header("Authorization", "Bearer $token")
+        val rb = Request.Builder().url(url)
+        if (token != null) rb.header("Authorization", "Bearer $token")
         when {
             method == "GET" -> rb.get()
             body != null -> rb.method(method, body.toString().toRequestBody(JSON_TYPE))
@@ -136,6 +150,11 @@ class YouTubeClient(private val auth: YouTubeAuth) {
     /** Búsqueda de videos y canales (100 unidades por llamada). */
     suspend fun search(q: String): JsonObject =
         call("GET", "search", listOf("part" to "snippet", "q" to q, "type" to "video,channel", "maxResults" to "20"))
+
+    /** Los videos más vistos ahora en un país (el feed cuando solo hay clave de API). */
+    suspend fun popular(region: String = "CO"): List<String> =
+        call("GET", "videos", listOf("part" to "id", "chart" to "mostPopular", "regionCode" to region, "maxResults" to "50"))
+            .arr("items")?.objs()?.mapNotNull { it.str("id") }.orEmpty()
 
     suspend fun commentThreads(videoId: String): JsonObject =
         call("GET", "commentThreads", listOf("part" to "snippet,replies", "videoId" to videoId, "maxResults" to "40", "order" to "relevance", "textFormat" to "plainText"))

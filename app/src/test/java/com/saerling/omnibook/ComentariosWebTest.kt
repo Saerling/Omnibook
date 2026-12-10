@@ -38,4 +38,15 @@ class ComentariosWebTest {
         assertEquals(50000, p.followers)
         assertEquals(99, p.posts)
     }
+
+    @Test fun relevanciaDescartaLoParecido() {
+        val a = com.saerling.omnibook.data.Author("Emily", "@emily.desserts")
+        val b = com.saerling.omnibook.data.Author("CheeseCrumbles", "@chcrumbles.bsky.social")
+        val w = com.saerling.omnibook.data.Relevance.words("cheesecrumbles")
+        val pastel = com.saerling.omnibook.data.Post("1", Network.THREADS, a, "apple crumble cheesecake", 0)
+        val cuenta = com.saerling.omnibook.data.Post("2", Network.BLUESKY, b, "Wow wow wow!", 0)
+        assertEquals(0, com.saerling.omnibook.data.Relevance.score(pastel, w))
+        org.junit.Assert.assertTrue(com.saerling.omnibook.data.Relevance.score(cuenta, w) > 0)
+        org.junit.Assert.assertTrue(com.saerling.omnibook.data.Relevance.matches("Canción de Café", com.saerling.omnibook.data.Relevance.words("cancion cafe")))
+    }
 }

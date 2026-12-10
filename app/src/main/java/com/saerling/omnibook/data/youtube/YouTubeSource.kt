@@ -89,6 +89,12 @@ class YouTubeSource(private val api: YouTubeClient) : SocialSource {
 
     /** Suscripciones (cada 6 horas) → últimas subidas de cada canal → detalles de los videos. */
     private suspend fun load(): List<Post> = coroutineScope {
+        if (api.keyOnly) {
+            val posts = postsFor(api.popular())
+            cache = posts
+            cacheAt = System.currentTimeMillis()
+            return@coroutineScope posts
+        }
         val subs = subscribedChannels().take(MAX_CHANNELS)
         val gate = Semaphore(8)
         val ids = subs.mapNotNull { it.uploads }.map { playlist ->

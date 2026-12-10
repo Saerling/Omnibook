@@ -1,5 +1,14 @@
 package com.saerling.omnibook.ui.screens
 
+import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.activity.compose.BackHandler
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.webkit.CookieManager
@@ -131,7 +140,31 @@ fun VideosScreen(state: AppState, actions: Actions, nav: Nav, startId: String?) 
     }
     val youtube = current?.video?.youtubeId != null
 
-    Box(Modifier.fillMaxSize().background(Nord.Ink)) {
+    var chrome by remember { mutableStateOf(true) }
+    var sheet by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(false) }
+    var fitMode by rememberSaveable { mutableStateOf(0) } // 0 automático, 1 llenar, 2 completo
+    var speed by rememberSaveable { mutableFloatStateOf(1f) }
+    var muted by rememberSaveable { mutableStateOf(false) }
+    var autoNext by rememberSaveable { mutableStateOf(false) }
+    var boost by remember { mutableStateOf(false) }
+    var hearts by remember { mutableStateOf(0) }
+    val control = remember { VideoControl() }
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    // Los controles se esconden solos mientras el video corre; tocar los vuelve a mostrar.
+    LaunchedEffect(chrome, playing, current?.id, sheet) {
+        if (chrome && playing && !sheet && !youtube) {
+            delay(3200)
+            chrome = false
+        }
+    }
+    LaunchedEffect(chrome) { pages.immersive(!chrome) }
+    DisposableEffect(Unit) { onDispose { pages.immersive(false) } }
+    LaunchedEffect(current?.id) { expanded = false }
+    val bottomPad = if (chrome) 104.dp + navBottom else 18.dp + navBottom
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (list.isEmpty()) {
             Column(
                 Modifier.align(Alignment.Center).padding(horizontal = 28.dp),
@@ -161,7 +194,23 @@ fun VideosScreen(state: AppState, actions: Actions, nav: Nav, startId: String?) 
                     VideoPage(
                         p,
                         playing = active && playing,
-                        onTap = { playing = !playing },
+                        fitMode = fitMode,
+                        speed = if (boost) 2f else speed,
+                        muted = muted,
+                        loop = !autoNext,
+                        control = if (active) control else null,
+                        onTap = {
+                            if (chrome || !playing) playing = !playing
+                            chrome = true
+                        },
+                        onDoubleTap = {
+                            if (!p.liked) actions.toggleLike(p)
+                            hearts++
+                        },
+                        onBoost = { boost = it },
+                        onEnded = {
+                            if (active && autoNext) scope.launch { pager.animateScrollToPage((pager.currentPage + 1).coerceAtMost(list.lastIndex)) }
+                        },
                         onProgress = { f, label ->
                             if (active) {
                                 progress = f
@@ -173,115 +222,202 @@ fun VideosScreen(state: AppState, actions: Actions, nav: Nav, startId: String?) 
             }
         }
 
-        Row(
-            Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 22.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.weight(1f)) {
-                Row(Modifier.glass(26.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
-                    filters.forEach { (key, label) -> GlassPill(label, filter == key) { filter = key } }
-                }
-            }
-            Box(Modifier.padding(start = 8.dp).size(46.dp).glass(23.dp), contentAlignment = Alignment.Center) {
-                IconBtn(Ic.Search, "Buscar videos", { nav.goTab(Tab.SEARCH) }, tint = Nord.Snow)
+        // Corazón al dar doble toque.
+        if (hearts > 0) key(hearts) {
+            var show by remember { mutableStateOf(true) }
+            LaunchedEffect(Unit) { delay(650); show = false }
+            androidx.compose.animation.AnimatedVisibility(show, Modifier.align(Alignment.Center), enter = androidx.compose.animation.scaleIn() + fadeIn(), exit = fadeOut()) {
+                Icon(Ic.HeartFilled, null, tint = Nord.Red, modifier = Modifier.size(110.dp))
             }
         }
+        if (boost) {
+            Text(
+                "2× velocidad",
+                style = Ty.label.copy(color = Nord.Snow),
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 80.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
 
-        if (list.isNotEmpty()) {
-            Column(
-                Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 92.dp, end = 12.dp).width(46.dp).glass(23.dp).padding(vertical = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+        // Degradado abajo para que el texto se lea sin tapar el video con tarjetas.
+        if (chrome && current != null && !youtube) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp)
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))),
+            )
+        }
+
+        androidx.compose.animation.AnimatedVisibility(chrome, Modifier.align(Alignment.TopStart), enter = fadeIn(), exit = fadeOut()) {
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconBtn(Ic.ChevronUp, "Video anterior", {
-                    scope.launch { pager.animateScrollToPage((pager.currentPage - 1).coerceAtLeast(0)) }
-                }, tint = Nord.Snow)
-                Text("${pager.currentPage + 1}/${list.size}", style = Ty.metaSmall.copy(fontSize = 10.sp, color = Nord.Snow3))
-                IconBtn(Ic.ChevronDown, "Video siguiente", {
-                    scope.launch { pager.animateScrollToPage((pager.currentPage + 1).coerceAtMost(list.lastIndex)) }
-                }, tint = Nord.Snow)
+                Box(Modifier.weight(1f)) {
+                    Row(Modifier.glass(26.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
+                        filters.forEach { (key, label) -> GlassPill(label, filter == key) { filter = key } }
+                    }
+                }
+                Box(Modifier.padding(start = 8.dp).size(46.dp).glass(23.dp), contentAlignment = Alignment.Center) {
+                    IconBtn(Ic.Search, "Buscar videos", { nav.goTab(Tab.SEARCH) }, tint = Nord.Snow)
+                }
             }
         }
 
         if (current != null) {
             val saved = state.isSaved(current)
-            Column(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 12.dp, bottom = 104.dp)
-                    .width(60.dp)
-                    .glass(30.dp)
-                    .padding(top = 8.dp, bottom = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                InitialAvatar(
-                    current.author.initial,
-                    current.author.avatarColor,
-                    current.author.avatarUrl,
-                    42.dp,
-                    Modifier.border(2.dp, Nord.Snow, CircleShape),
-                )
-                Spacer(Modifier.height(4.dp))
-                VideoAction(
-                    if (current.liked) Ic.HeartFilled else Ic.Heart,
-                    fmt(current.likes),
-                    "Me gusta",
-                    if (current.liked) Nord.Red else Nord.Snow,
-                ) { actions.toggleLike(current) }
-                VideoAction(Ic.Reply, fmt(current.replies), "Comentarios", Nord.Snow) {
-                    pages.post(current)
+            androidx.compose.animation.AnimatedVisibility(chrome, Modifier.align(Alignment.BottomEnd), enter = fadeIn(), exit = fadeOut()) {
+                Column(
+                    Modifier.padding(end = 8.dp, bottom = bottomPad).width(60.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    InitialAvatar(
+                        current.author.initial,
+                        current.author.avatarColor,
+                        current.author.avatarUrl,
+                        44.dp,
+                        Modifier.border(2.dp, Nord.Snow, CircleShape).clip(CircleShape).clickable(onClickLabel = "Ver perfil") { pages.profile(current.author, current.network) },
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    VideoAction(if (current.liked) Ic.HeartFilled else Ic.Heart, fmt(current.likes), "Me gusta", if (current.liked) Nord.Red else Nord.Snow) { actions.toggleLike(current) }
+                    VideoAction(Ic.Reply, fmt(current.replies), "Comentarios", Nord.Snow) { pages.post(current) }
+                    VideoAction(if (saved) Ic.BookmarkFilled else Ic.Bookmark, null, if (saved) "Quitar de guardados" else "Guardar", if (saved) Nord.Frost else Nord.Snow) { actions.toggleSave(current) }
+                    VideoAction(Ic.Share, null, "Compartir", Nord.Snow) { actions.share(current) }
+                    VideoAction(Ic.Sliders, null, "Opciones del video", Nord.Snow) { sheet = true }
                 }
-                VideoAction(
-                    if (saved) Ic.BookmarkFilled else Ic.Bookmark,
-                    null,
-                    if (saved) "Quitar de guardados" else "Guardar",
-                    if (saved) Nord.Frost else Nord.Snow,
-                ) { actions.toggleSave(current) }
-                VideoAction(Ic.Share, fmt(current.reposts), "Compartir", Nord.Snow) { actions.share(current) }
             }
 
-            // En YouTube el título va debajo del reproductor (no se puede tapar el reproductor oficial).
-            if (!youtube) Column(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .navigationBarsPadding()
-                    .padding(start = 12.dp, end = 84.dp, bottom = 104.dp)
-                    .fillMaxWidth()
-                    .glass(20.dp)
-                    .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(current.author.handle, style = Ty.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    val following = current.author.key in state.followed
-                    FollowPill(following, { actions.follow(current.author, current.network) })
+            if (!youtube) androidx.compose.animation.AnimatedVisibility(chrome, Modifier.align(Alignment.BottomStart), enter = fadeIn(), exit = fadeOut()) {
+                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 84.dp, bottom = bottomPad)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            current.author.handle.ifBlank { current.author.name },
+                            style = Ty.name.copy(fontSize = 15.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).clickable { pages.profile(current.author, current.network) },
+                        )
+                        val following = current.author.key in state.followed
+                        FollowPill(following, { actions.follow(current.author, current.network) })
+                    }
+                    if (current.text.isNotBlank()) {
+                        Text(
+                            current.text,
+                            style = Ty.body.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Nord.Snow),
+                            maxLines = if (expanded) 12 else 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp).clickable(onClickLabel = if (expanded) "Ver menos" else "Ver más") { expanded = !expanded },
+                        )
+                    }
+                    val sound = current.sound
+                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NetBadge(current.network, size = 16.dp, corner = 4.dp, fontSize = 8.sp)
+                        Text(
+                            listOfNotNull(sound, current.network.videoLabel + " · " + ago(current.createdAt)).joinToString(" · "),
+                            style = Ty.meta.copy(color = Nord.Snow3),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(timeLabel, style = Ty.metaSmall.copy(color = Nord.Snow3), modifier = Modifier.padding(top = 8.dp))
                 }
-                Text(
-                    current.text,
-                    style = Ty.body.copy(fontSize = 14.sp, lineHeight = 20.sp),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val sound = current.sound
-                if (sound != null) {
-                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Ic.Music, null, tint = Nord.Snow3, modifier = Modifier.size(13.dp))
-                        Text(sound, style = Ty.meta.copy(color = Nord.Snow3), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+
+            // Barra de avance: siempre visible (fina), se toca o arrastra para adelantar.
+            if (!youtube) {
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = if (chrome) bottomPad - 16.dp else 4.dp + navBottom)
+                        .height(28.dp)
+                        .pointerInput(current.id) {
+                            detectTapGestures { o -> control.seek(o.x / size.width); chrome = true }
+                        }
+                        .pointerInput(current.id) {
+                            detectHorizontalDragGestures(onDragEnd = {}) { change, _ -> control.seek(change.position.x / size.width); chrome = true }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(if (chrome) 4.dp else 2.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x40FFFFFF))) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).background(Nord.Frost))
                     }
                 }
-                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NetBadge(current.network)
-                    Text("${current.network.videoLabel} · ${ago(current.createdAt)}", style = Ty.meta.copy(color = Nord.Snow3), maxLines = 1)
-                }
-                Box(
-                    Modifier.padding(top = 12.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x2EECEFF4)),
-                ) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).background(Nord.Frost))
-                }
-                Text(timeLabel, style = Ty.metaSmall.copy(color = Nord.Snow3), modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+
+        if (sheet && current != null) {
+            VideoOptions(
+                fitMode, { fitMode = it }, speed, { speed = it }, muted, { muted = it }, autoNext, { autoNext = it },
+                onComments = { sheet = false; pages.post(current) },
+                onOpen = { sheet = false; actions.open(current) },
+                onClose = { sheet = false },
+            )
+        }
+    }
+}
+
+/** El reproductor activo, para adelantar desde la barra. */
+class VideoControl {
+    var player: ExoPlayer? = null
+    fun seek(f: Float) {
+        val p = player ?: return
+        val d = p.duration
+        if (d > 0) p.seekTo((f.coerceIn(0f, 1f) * d).toLong())
+    }
+}
+
+@Composable
+private fun VideoOptions(
+    fitMode: Int, onFit: (Int) -> Unit,
+    speed: Float, onSpeed: (Float) -> Unit,
+    muted: Boolean, onMuted: (Boolean) -> Unit,
+    autoNext: Boolean, onAutoNext: (Boolean) -> Unit,
+    onComments: () -> Unit, onOpen: () -> Unit, onClose: () -> Unit,
+) {
+    BackHandler(onBack = onClose)
+    Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable(onClickLabel = "Cerrar", onClick = onClose))
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Nord.Surface)
+                .clickable(enabled = false) {}.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(4.dp).clip(CircleShape).background(Nord.Dim))
+            Text("Opciones del video", style = Ty.title.copy(fontSize = 18.sp))
+            OptionRow("Ajuste", listOf("Auto", "Llenar", "Completo"), fitMode, onFit)
+            val speeds = listOf(0.5f, 1f, 1.25f, 1.5f, 2f)
+            OptionRow("Velocidad", speeds.map { if (it == 1f) "Normal" else "${it}×".replace(".0×", "×").replace('.', ',') }, speeds.indexOf(speed).coerceAtLeast(1)) { onSpeed(speeds[it]) }
+            OptionRow("Sonido", listOf("Con sonido", "Silencio"), if (muted) 1 else 0) { onMuted(it == 1) }
+            OptionRow("Al terminar", listOf("Repetir", "Pasar al siguiente"), if (autoNext) 1 else 0) { onAutoNext(it == 1) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillAction("Comentarios", Modifier.weight(1f), onComments)
+                PillAction("Abrir en su red", Modifier.weight(1f), onOpen)
             }
         }
     }
+}
+
+@Composable
+private fun OptionRow(label: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, style = Ty.section)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            options.forEachIndexed { i, o ->
+                val on = i == selected
+                Box(
+                    Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) Nord.Snow else Nord.Raised)
+                        .clickable(role = Role.RadioButton) { onSelect(i) }.padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(o, style = Ty.label.copy(color = if (on) Nord.Ink else Nord.Snow3, fontSize = 14.sp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PillAction(label: String, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.height(48.dp).clip(RoundedCornerShape(16.dp)).background(Nord.Raised).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, style = Ty.label.copy(fontSize = 14.sp)) }
 }
 
 @Composable
@@ -371,17 +507,49 @@ private fun clock(seconds: Float): String {
 }
 
 @Composable
-private fun VideoPage(p: Post, playing: Boolean, onTap: () -> Unit, onProgress: (Float, String) -> Unit) {
+private fun VideoPage(
+    p: Post,
+    playing: Boolean,
+    fitMode: Int,
+    speed: Float,
+    muted: Boolean,
+    loop: Boolean,
+    control: VideoControl?,
+    onTap: () -> Unit,
+    onDoubleTap: () -> Unit,
+    onBoost: (Boolean) -> Unit,
+    onEnded: () -> Unit,
+    onProgress: (Float, String) -> Unit,
+) {
     val v = p.video ?: return
-    val src = remember { MutableInteractionSource() }
     val report by rememberUpdatedState(onProgress)
+    val tap by rememberUpdatedState(onTap)
+    val double by rememberUpdatedState(onDoubleTap)
+    val boost by rememberUpdatedState(onBoost)
+    val fit = when (fitMode) {
+        1 -> false
+        2 -> true
+        else -> !v.vertical
+    }
     Box(
-        Modifier.fillMaxSize().clickable(interactionSource = src, indication = null, onClickLabel = if (playing) "Pausar" else "Reproducir", onClick = onTap),
+        Modifier.fillMaxSize().pointerInput(p.id) {
+            detectTapGestures(
+                onTap = { tap() },
+                onDoubleTap = { double() },
+                onLongPress = { boost(true) },
+                onPress = {
+                    tryAwaitRelease()
+                    boost(false)
+                },
+            )
+        },
     ) {
-        Pic(v.cover, Modifier.fillMaxSize())
+        // Fondo: la portada desenfocada, para que un video horizontal no quede sobre negro puro.
+        if (fit) Pic(v.cover, Modifier.fillMaxSize().blur(40.dp).graphicsLayer { alpha = 0.55f })
+        else Pic(v.cover, Modifier.fillMaxSize())
         val playlist = v.playlist
         if (playlist != null) {
-            HlsPlayer(playlist, playing, report, Modifier.fillMaxSize(), fit = !v.vertical)
+            HlsPlayer(playlist, playing, report, Modifier.fillMaxSize(), fit = fit, speed = speed, muted = muted, loop = loop, control = control, onEnded = onEnded)
         } else {
             // Sin archivo (solo pasa en las capturas de prueba): el avance se simula.
             val total = remember(p.id) { parseDuration(v.duration) }
@@ -399,12 +567,24 @@ private fun VideoPage(p: Post, playing: Boolean, onTap: () -> Unit, onProgress: 
     }
 }
 
-/** Reproductor real para los videos de Bluesky (HLS). */
+/** Reproductor real (HLS o MP4) con velocidad, silencio, repetir y ajuste a pantalla. */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun HlsPlayer(url: String, playing: Boolean, onProgress: (Float, String) -> Unit, modifier: Modifier, fit: Boolean = false) {
+private fun HlsPlayer(
+    url: String,
+    playing: Boolean,
+    onProgress: (Float, String) -> Unit,
+    modifier: Modifier,
+    fit: Boolean = false,
+    speed: Float = 1f,
+    muted: Boolean = false,
+    loop: Boolean = true,
+    control: VideoControl? = null,
+    onEnded: () -> Unit = {},
+) {
     val context = LocalContext.current
     val report by rememberUpdatedState(onProgress)
+    val ended by rememberUpdatedState(onEnded)
     val player = remember(url) {
         // TikTok solo entrega el video con su sesión (cookies) y desde su página (Referer).
         val headers = if (Uri.parse(url).host.orEmpty().contains("tiktok")) {
@@ -419,28 +599,41 @@ private fun HlsPlayer(url: String, playing: Boolean, onProgress: (Float, String)
             .setDefaultRequestProperties(headers)
         ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http))).build().apply {
             setMediaItem(MediaItem.fromUri(url))
-            repeatMode = Player.REPEAT_MODE_ONE
             prepare()
         }
     }
     DisposableEffect(player) { onDispose { player.release() } }
     LaunchedEffect(player, playing) { player.playWhenReady = playing }
+    LaunchedEffect(player, speed) { player.setPlaybackSpeed(speed) }
+    LaunchedEffect(player, muted) { player.volume = if (muted) 0f else 1f }
+    LaunchedEffect(player, loop) { player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
+    DisposableEffect(player, control) {
+        control?.player = player
+        onDispose { if (control?.player === player) control.player = null }
+    }
     LaunchedEffect(player) {
+        var endedOnce = false
         while (true) {
             val d = player.duration
             if (d > 0) report(player.currentPosition.toFloat() / d, "${clock(player.currentPosition / 1000f)} / ${clock(d / 1000f)}")
-            delay(400)
+            if (player.playbackState == Player.STATE_ENDED) {
+                if (!endedOnce) ended()
+                endedOnce = true
+            } else {
+                endedOnce = false
+            }
+            delay(300)
         }
     }
     AndroidView(
         factory = { ctx ->
             PlayerView(ctx).apply {
                 useController = false
-                resizeMode = if (fit) AspectRatioFrameLayout.RESIZE_MODE_FIT else AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 setShutterBackgroundColor(AndroidColor.TRANSPARENT)
                 this.player = player
             }
         },
+        update = { it.resizeMode = if (fit) AspectRatioFrameLayout.RESIZE_MODE_FIT else AspectRatioFrameLayout.RESIZE_MODE_ZOOM },
         modifier = modifier,
     )
 }

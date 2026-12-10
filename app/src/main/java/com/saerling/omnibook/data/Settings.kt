@@ -212,10 +212,19 @@ class YouTubeStore(private val context: Context) {
         return YouTubeAccount(p[CHANNEL], p[TITLE] ?: "YouTube", p[AVATAR])
     }
 
+    /** Clave de API de YouTube (modo «solo ver», sin iniciar sesión con Google). */
+    suspend fun key(): String? = context.youtube.data.first()[KEY]
+
+    suspend fun saveKey(k: String?) {
+        context.youtube.edit { p -> if (k == null) p.remove(KEY) else p[KEY] = k }
+    }
+
     suspend fun save(a: YouTubeAccount?) {
         context.youtube.edit { p ->
             if (a == null) {
+                val k = p[KEY]
                 p.clear()
+                if (k != null) p[KEY] = k
             } else {
                 p[CONNECTED] = true
                 a.channelId?.let { p[CHANNEL] = it }
@@ -230,5 +239,6 @@ class YouTubeStore(private val context: Context) {
         val CHANNEL = stringPreferencesKey("canal")
         val TITLE = stringPreferencesKey("titulo")
         val AVATAR = stringPreferencesKey("avatar")
+        val KEY = stringPreferencesKey("clave_api")
     }
 }

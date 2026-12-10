@@ -170,6 +170,7 @@ interface Actions {
     fun youTubeConsentResult(data: Intent?) {}
     fun consumeYouTubeConsent() {}
     fun disconnectYouTube() {}
+    fun useYouTubeKey(key: String) {}
     fun checkWebSessions() {}
     fun consumeWebOpen() {}
     fun checkUpdate() {}

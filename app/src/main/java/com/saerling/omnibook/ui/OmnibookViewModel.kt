@@ -69,6 +69,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             _state.update { it.copy(settings = first) }
             if (c.bluesky.restore() != null) loadAccount()
             updateWebSessions(load = false)
+            c.youtubeStore.key()?.let { c.youtube.apiKey = it }
             c.youtubeStore.load()?.let { yt ->
                 c.youtubeConnected = true
                 _state.update { it.copy(youtube = yt) }
@@ -399,8 +400,11 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     }
 
     private fun publishSearch(res: List<com.saerling.omnibook.data.SearchResult>, done: Boolean) {
+        val words = com.saerling.omnibook.data.Relevance.words(_state.value.search.query)
         val people = mergePeople(res.flatMap { it.people })
-        val posts = res.flatMap { it.posts }.distinctBy { it.id }.sortedByDescending { it.createdAt }
+        // Primero lo que más coincide (autor o frase exacta), luego lo más nuevo.
+        val posts = res.flatMap { it.posts }.distinctBy { it.id }
+            .sortedWith(compareByDescending<Post> { com.saerling.omnibook.data.Relevance.score(it, words) }.thenByDescending { it.createdAt })
         _state.update { it.copy(search = it.search.copy(loading = !done, people = people, posts = posts)) }
     }
 
@@ -671,6 +675,8 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     }
 
     private suspend fun finishYouTube() {
+        c.youtube.apiKey = null
+        c.youtubeStore.saveKey(null)
         c.youtubeConnected = true
         c.youtubeSource.clearCache()
         val me = runCatching { c.youtube.myChannel() }.getOrNull()
@@ -689,8 +695,38 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         refresh()
     }
 
+    override fun useYouTubeKey(key: String) {
+        val k = key.trim()
+        if (k.length < 20) {
+            toast("Esa clave no parece válida (empieza por «AIza…»).")
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(youtubeBusy = true) }
+            c.youtube.apiKey = k
+            runCatching { c.youtube.popular() }
+                .onSuccess {
+                    c.youtubeStore.saveKey(k)
+                    c.youtubeConnected = true
+                    c.youtubeSource.clearCache()
+                    val acc = YouTubeAccount(null, "YouTube · solo ver", null)
+                    c.youtubeStore.save(acc)
+                    _state.update { s -> s.copy(youtube = acc, youtubeBusy = false) }
+                    toast("YouTube conectado con tu clave de API")
+                    refresh()
+                }
+                .onFailure { e ->
+                    c.youtube.apiKey = null
+                    _state.update { it.copy(youtubeBusy = false) }
+                    toast("La clave no funcionó: ${friendly(e)}")
+                }
+        }
+    }
+
     override fun disconnectYouTube() {
         viewModelScope.launch {
+            c.youtube.apiKey = null
+            c.youtubeStore.saveKey(null)
             runCatching { c.youtube.revoke() }
             c.youtubeConnected = false
             c.youtubeSource.clearCache()

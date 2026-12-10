@@ -154,9 +154,14 @@ data class Post(
     val likeUri: String? = null,
     val repostUri: String? = null,
     val mine: Boolean = false,
+    /** Enlaces, menciones y etiquetas dentro de [text] (rangos en caracteres). */
+    val links: List<TextLink> = emptyList(),
 ) {
     val video: Media.Video? get() = media as? Media.Video
 }
+
+/** Un tramo del texto que se puede tocar: una web («https://…»), una mención («@did» o «@handle») o una etiqueta («#tag»). */
+data class TextLink(val start: Int, val end: Int, val target: String)
 
 /** Una respuesta de un hilo, con las respuestas que le cuelgan (un nivel más). */
 data class ThreadNode(val post: Post, val children: List<Post> = emptyList())

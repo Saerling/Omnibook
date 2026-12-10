@@ -167,8 +167,21 @@ fun AppContent(
     }
 
     var viewer by remember { mutableStateOf<Pair<List<com.saerling.omnibook.data.Picture>, Int>?>(null) }
+    var immersive by remember { mutableStateOf(false) }
     val pageNav = remember {
         PageNav(
+            search = { q ->
+                pageStack.clear()
+                actions.search(q)
+                actions.addRecent(q)
+                tab = Tab.SEARCH
+            },
+            compose = { t ->
+                publishArgs = Overlay.Publish(t, null)
+                publishKey++
+                publishOpen = true
+            },
+            immersive = { immersive = it },
             image = { items, i -> if (items.isNotEmpty()) viewer = items to i },
             post = { p -> if (p.network.isWeb && p.url != null && p.media == null && p.text.isBlank()) actions.open(p) else pageStack.add(Page.Detail(p)) },
             profile = { a, n -> pageStack.add(Page.Profile(a, n)) },
@@ -294,7 +307,7 @@ fun AppContent(
         }
 
         AnimatedVisibility(
-            visible = !publishOpen && top !is Page.Detail,
+            visible = !publishOpen && top !is Page.Detail && !(immersive && tab == Tab.VIDEOS && top == null),
             modifier = Modifier.align(Alignment.BottomCenter),
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut() + slideOutVertically { it / 2 },

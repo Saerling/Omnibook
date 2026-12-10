@@ -61,7 +61,7 @@ class NeedsLogin(n: Network) : Exception("Inicia sesión en ${n.label} desde Red
  * las respuestas que la propia página pide (no hay API pública: es lo mismo que ves en su web).
  */
 class Harvester(private val context: Context) {
-    private val gate = Semaphore(2)
+    private val gate = Semaphore(3)
 
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
     suspend fun harvest(
@@ -122,10 +122,18 @@ class Harvester(private val context: Context) {
             val start = SystemClock.elapsedRealtime()
             var scrolls = 0
             var lastScroll = 0L
+            var seen = 0
+            var lastNew = 0L
             while (true) {
-                delay(500)
+                delay(400)
                 val t = SystemClock.elapsedRealtime() - start
-                if (found.size >= want && t > 5_000) break
+                if (found.size != seen) {
+                    seen = found.size
+                    lastNew = t
+                }
+                if (found.size >= want && t > 3_000) break
+                // Ya llegó algo y la página dejó de traer más: no hace falta esperar al límite.
+                if (finished && found.isNotEmpty() && t - lastNew > 3_500 && scrolls >= 2) break
                 if (t > maxMs) break
                 if (finished && t - lastScroll > 2_500 && scrolls < 6) {
                     lastScroll = t

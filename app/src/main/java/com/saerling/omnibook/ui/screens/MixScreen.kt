@@ -179,7 +179,7 @@ fun MixScreen(
 
                 SectionTitle("Cuentas", Modifier.padding(start = 2.dp, top = 8.dp))
                 AccountCard(state, onConnect = onConnect, onLogout = { actions.logout() })
-                YouTubeCard(state, onConnect = { actions.connectYouTube() }, onDisconnect = { actions.disconnectYouTube() })
+                YouTubeCard(state, onConnect = { actions.connectYouTube() }, onDisconnect = { actions.disconnectYouTube() }, onKey = { actions.useYouTubeKey(it) })
 
                 SectionTitle("Redes en la mezcla", Modifier.padding(start = 2.dp, top = 8.dp))
                 if (visible.isEmpty()) {
@@ -407,7 +407,7 @@ private fun SmallTextButton(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun YouTubeCard(state: AppState, onConnect: () -> Unit, onDisconnect: () -> Unit) {
+private fun YouTubeCard(state: AppState, onConnect: () -> Unit, onDisconnect: () -> Unit, onKey: (String) -> Unit) {
     val yt = state.youtube
     if (yt != null) {
         Row(
@@ -444,6 +444,14 @@ private fun YouTubeCard(state: AppState, onConnect: () -> Unit, onDisconnect: ()
                 style = Ty.small.copy(color = Nord.Snow3, fontSize = 13.sp, lineHeight = 18.sp),
             )
             PrimaryButton(if (state.youtubeBusy) "Conectando…" else "Conectar YouTube", Modifier.fillMaxWidth(), enabled = !state.youtubeBusy, onClick = onConnect)
+            var key by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+            Text(
+                "¿Google falla al conectar? Pega una clave de API de tu proyecto (Credenciales → Crear credenciales → Clave de API). " +
+                    "Así ves videos populares, Shorts, búsqueda y comentarios, sin dar me gusta ni comentar.",
+                style = Ty.small.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+            )
+            NordField(key, { key = it }, "AIza…", Modifier.fillMaxWidth())
+            PrimaryButton("Usar clave de API", Modifier.fillMaxWidth(), enabled = key.trim().length > 20 && !state.youtubeBusy) { onKey(key) }
         }
     }
 }

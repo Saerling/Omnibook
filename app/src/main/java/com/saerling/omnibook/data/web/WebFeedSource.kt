@@ -11,6 +11,7 @@ import com.saerling.omnibook.data.ProfileInfo
 import com.saerling.omnibook.data.ThreadNode
 import com.saerling.omnibook.data.SearchResult
 import com.saerling.omnibook.data.Person
+import com.saerling.omnibook.data.Relevance
 import com.saerling.omnibook.data.SocialSource
 
 /**
@@ -22,6 +23,8 @@ class WebFeedSource(override val network: Network, private val harvester: Harves
 
     @Volatile
     private var cache: List<Post> = emptyList()
+
+    private val searches = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, SearchResult>>()
 
     @Volatile
     private var cacheAt = 0L
@@ -68,12 +71,17 @@ class WebFeedSource(override val network: Network, private val harvester: Harves
         } else {
             network.searchUrl(q)
         }
-        val posts = runCatching { harvester.harvest(network, url, want = 20, maxMs = 14_000) }.getOrDefault(emptyList())
-        val words = q.lowercase().split(' ').filter { it.isNotBlank() }
-        val people = posts.map { it.author }.distinctBy { it.key }
-            .filter { a -> words.any { w -> a.name.lowercase().contains(w) || a.handle.lowercase().contains(w) } }
+        searches[q.lowercase()]?.let { (at, r) -> if (System.currentTimeMillis() - at < CACHE_MS) return r }
+        val got = runCatching { harvester.harvest(network, url, want = 24, maxMs = 12_000) }.getOrDefault(emptyList())
+        // Las webs devuelven también cosas «parecidas»: solo quedan las que de verdad contienen lo buscado.
+        val words = Relevance.words(q)
+        val posts = got.filter { Relevance.score(it, words) > 0 }
+        val people = got.map { it.author }.distinctBy { it.key }
+            .filter { a -> Relevance.matches(a.name + " " + a.handle, words) }
             .map { a -> Person(network.mono + ":" + a.key, a.name, a.handle, a.avatarColor, a.avatarUrl, listOf(network), "", null) }
-        return SearchResult(people = people, posts = posts)
+        val r = SearchResult(people = people, posts = posts)
+        searches[q.lowercase()] = System.currentTimeMillis() to r
+        return r
     }
     override suspend fun activity(): List<ActivityItem> = emptyList()
 

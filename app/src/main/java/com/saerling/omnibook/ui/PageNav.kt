@@ -19,6 +19,12 @@ class PageNav(
     val saved: () -> Unit = {},
     /** Visor de fotos a pantalla completa, empezando en la foto [start]. */
     val image: (List<Picture>, Int) -> Unit = { _, _ -> },
+    /** Busca algo (al tocar una etiqueta). */
+    val search: (String) -> Unit = {},
+    /** Abre Publicar con un texto ya escrito. */
+    val compose: (String) -> Unit = {},
+    /** Videos a pantalla limpia: se esconde el dock. */
+    val immersive: (Boolean) -> Unit = {},
 )
 
 val LocalPageNav = staticCompositionLocalOf { PageNav() }

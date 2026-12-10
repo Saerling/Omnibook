@@ -1,5 +1,6 @@
 package com.saerling.omnibook.ui.screens
 
+import kotlinx.coroutines.launch
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -367,6 +368,24 @@ fun ComposeScreen(
                         modifier = Modifier.padding(start = 2.dp),
                     )
                     Spacer(Modifier.weight(1f))
+                    // Traduce lo escrito: al inglés si está en español, al español si está en otro idioma.
+                    val tscope = androidx.compose.runtime.rememberCoroutineScope()
+                    var translating by remember { mutableStateOf(false) }
+                    Box(
+                        Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = draft.text.isNotBlank() && !translating, role = androidx.compose.ui.semantics.Role.Button) {
+                            translating = true
+                            tscope.launch {
+                                val src = com.saerling.omnibook.data.Translate.detect(draft.text) ?: "es"
+                                runCatching {
+                                    if (src == "es") com.saerling.omnibook.data.Translate.translateTo(draft.text, "es", "en")
+                                    else com.saerling.omnibook.data.Translate.translate(draft.text, src)
+                                }.onSuccess { draft = TextFieldValue(it, TextRange(it.length)) }
+                                    .onFailure { actions.toast("No se pudo traducir.") }
+                                translating = false
+                            }
+                        }.padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(if (translating) "Traduciendo…" else "Traducir", style = Ty.label.copy(color = Nord.Frost)) }
                     Text("$len car.", style = Ty.meta.copy(fontWeight = FontWeight.Medium))
                 }
 

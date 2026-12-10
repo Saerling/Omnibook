@@ -315,7 +315,7 @@ private fun Comment(p: Post, size: Int, onLike: (Post) -> Unit, onReply: ((Post)
                 Text(p.author.name, style = Ty.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Text(" · " + ago(p.createdAt), style = Ty.meta, maxLines = 1)
             }
-            Text(p.text, style = Ty.body.copy(color = Nord.Snow2), modifier = Modifier.padding(top = 3.dp))
+            com.saerling.omnibook.ui.components.PostText(p, Ty.body.copy(color = Nord.Snow2), Modifier.padding(top = 3.dp))
             Row(Modifier.padding(top = 2.dp).padding(start = 0.dp), verticalAlignment = Alignment.CenterVertically) {
                 val likeable = !p.id.startsWith("ytc:") && !p.id.startsWith("igc:") && !p.id.startsWith("ttc:")
                 Row(

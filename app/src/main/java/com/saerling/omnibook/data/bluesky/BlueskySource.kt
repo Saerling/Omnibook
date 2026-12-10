@@ -13,6 +13,7 @@ import com.saerling.omnibook.data.Post
 import com.saerling.omnibook.data.PostRef
 import com.saerling.omnibook.data.ProfileInfo
 import com.saerling.omnibook.data.ThreadNode
+import com.saerling.omnibook.data.TextLink
 import com.saerling.omnibook.data.SearchResult
 import com.saerling.omnibook.data.SocialSource
 import com.saerling.omnibook.data.arr
@@ -128,7 +129,35 @@ class BlueskySource(private val api: BlueskyClient) : SocialSource {
             sensitive = labels.any { it in SENSITIVE },
             url = "https://bsky.app/profile/$handle/post/${uri.substringAfterLast('/')}",
             ref = PostRef(uri, cid, root?.str("uri") ?: uri, root?.str("cid") ?: cid),
+            links = links(rec.str("text") ?: "", rec.arr("facets")?.objs().orEmpty()),
         )
+    }
+
+    /** Los «facets» de Bluesky vienen en bytes UTF-8: se pasan a posiciones de caracteres. */
+    private fun links(text: String, facets: List<JsonObject>): List<TextLink> {
+        if (facets.isEmpty()) return emptyList()
+        val byteToChar = IntArray(text.toByteArray(Charsets.UTF_8).size + 1)
+        var b = 0
+        text.forEachIndexed { i, ch ->
+            val n = ch.toString().toByteArray(Charsets.UTF_8).size.let { if (Character.isSurrogate(ch)) 2 else it }
+            repeat(n) { k -> if (b + k < byteToChar.size) byteToChar[b + k] = i }
+            b += n
+        }
+        if (b < byteToChar.size) byteToChar[b] = text.length
+        return facets.mapNotNull { f ->
+            val idx = f.obj("index") ?: return@mapNotNull null
+            val bs = idx.int("byteStart") ?: return@mapNotNull null
+            val be = idx.int("byteEnd") ?: return@mapNotNull null
+            if (bs < 0 || be > byteToChar.size - 1 || bs >= be) return@mapNotNull null
+            val feat = f.arr("features")?.objs()?.firstOrNull() ?: return@mapNotNull null
+            val target = when {
+                feat.str("uri") != null -> feat.str("uri")
+                feat.str("did") != null -> "@" + feat.str("did")
+                feat.str("tag") != null -> "#" + feat.str("tag")
+                else -> null
+            } ?: return@mapNotNull null
+            TextLink(byteToChar[bs], if (be >= byteToChar.size - 1) text.length else byteToChar[be], target)
+        }
     }
 
     private fun aspect(o: JsonObject?, fallback: Float): Float {
