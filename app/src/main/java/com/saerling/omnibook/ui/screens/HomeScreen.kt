@@ -83,6 +83,7 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
     val feed = remember(state.pools, state.settings, sources, filter) {
         Mixer.mix(state.pools, state.settings, sources, filter, System.currentTimeMillis())
     }
+    val pages = com.saerling.omnibook.ui.LocalPageNav.current
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Column(Modifier.fillMaxSize()) {
@@ -90,7 +91,7 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
             subtitle = if (visible.isEmpty()) "conecta una red para empezar" else "${visible.size} ${if (visible.size == 1) "red" else "redes"} · ${state.totalUnread()} sin leer",
             title = { Wordmark() },
             actions = {
-                IconBtn(Ic.Pencil, "Publicar en varias redes", { nav.openCompose(null) }, iconSize = 21.dp)
+                IconBtn(Ic.Bookmark, "Guardados", { pages.saved() }, iconSize = 21.dp)
                 AccountButton(state) { nav.openMix() }
             },
         )

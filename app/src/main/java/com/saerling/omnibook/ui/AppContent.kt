@@ -56,6 +56,9 @@ import com.saerling.omnibook.ui.screens.ComposeScreen
 import com.saerling.omnibook.ui.screens.HomeScreen
 import com.saerling.omnibook.ui.screens.LoginSheet
 import com.saerling.omnibook.ui.screens.MixScreen
+import com.saerling.omnibook.ui.screens.PostScreen
+import com.saerling.omnibook.ui.screens.ProfileScreen
+import com.saerling.omnibook.ui.screens.SavedScreen
 import com.saerling.omnibook.ui.screens.NetworksScreen
 import com.saerling.omnibook.ui.screens.SearchScreen
 import com.saerling.omnibook.ui.screens.UpdateSheet
@@ -89,6 +92,7 @@ fun AppContent(
     videoStart: String? = null,
     forceWide: Boolean? = null,
     startNetwork: Network = Network.BLUESKY,
+    startPage: Page? = null,
 ) {
     var tab by rememberSaveable { mutableStateOf(startTab) }
     var showMix by rememberSaveable { mutableStateOf(startOverlay is Overlay.Mix) }
@@ -150,13 +154,24 @@ fun AppContent(
             .onFailure { actions.youTubeConsentResult(null) }
     }
 
+    val pageStack = remember { androidx.compose.runtime.mutableStateListOf<Page>().apply { if (startPage != null) add(startPage) } }
+
     fun goWeb(n: Network, url: String?) {
+        pageStack.clear()
         netSel = n
         webMode = true
         tab = Tab.NETWORKS
         showMix = false
         publishOpen = false
         if (url != null) web.load(n, url)
+    }
+
+    val pageNav = remember {
+        PageNav(
+            post = { p -> if (p.network.isWeb && p.url != null && p.media == null && p.text.isBlank()) actions.open(p) else pageStack.add(Page.Detail(p)) },
+            profile = { a, n -> pageStack.add(Page.Profile(a, n)) },
+            saved = { pageStack.add(Page.Saved) },
+        )
     }
 
     val nav = remember {
@@ -179,6 +194,7 @@ fun AppContent(
                 publishOpen = false
             },
             goTab = { t ->
+                pageStack.clear()
                 tab = t
                 showMix = false
                 publishOpen = false
@@ -195,10 +211,13 @@ fun AppContent(
         goWeb(n, url)
     }
 
-    BackHandler(enabled = publishOpen || showMix || tab != Tab.HOME) {
+    BackHandler(enabled = publishOpen || showMix || pageStack.isNotEmpty() || tab != Tab.HOME) {
         when {
             publishOpen -> {
                 publishOpen = false
+            }
+            pageStack.isNotEmpty() -> {
+                pageStack.removeAt(pageStack.lastIndex)
             }
             showMix -> {
                 showMix = false
@@ -216,7 +235,7 @@ fun AppContent(
         actions.consumeToast()
     }
 
-    CompositionLocalProvider(LocalWebViews provides web) {
+    CompositionLocalProvider(LocalWebViews provides web, LocalPageNav provides pageNav) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Nord.Bg)) {
         val wide = forceWide ?: (maxWidth >= 840.dp)
 
@@ -238,6 +257,23 @@ fun AppContent(
             }
         }
 
+        val top = pageStack.lastOrNull()
+        AnimatedContent(
+            targetState = top,
+            transitionSpec = { (slideInHorizontally { it / 3 } + fadeIn(tween(200))) togetherWith fadeOut(tween(140)) },
+            label = "páginas",
+            modifier = Modifier.fillMaxSize(),
+        ) { pg ->
+            if (pg != null) Box(Modifier.fillMaxSize().background(Nord.Bg).pointerInput(Unit) {}) {
+                val back: () -> Unit = { if (pageStack.isNotEmpty()) pageStack.removeAt(pageStack.lastIndex) }
+                when (pg) {
+                    is Page.Detail -> PostScreen(state, actions, nav, pg.post, back)
+                    is Page.Profile -> ProfileScreen(state, actions, nav, pg.author, pg.network, back)
+                    Page.Saved -> SavedScreen(state, actions, back)
+                }
+            }
+        }
+
         AnimatedVisibility(
             visible = showMix,
             enter = slideInHorizontally { it } + fadeIn(),
@@ -249,7 +285,7 @@ fun AppContent(
         }
 
         AnimatedVisibility(
-            visible = !publishOpen,
+            visible = !publishOpen && top !is Page.Detail,
             modifier = Modifier.align(Alignment.BottomCenter),
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut() + slideOutVertically { it / 2 },
@@ -258,6 +294,7 @@ fun AppContent(
                 current = tab,
                 onSelect = nav.goTab,
                 activityDot = state.hasNewActivity(),
+                onCompose = { nav.openCompose(null) },
                 modifier = Modifier.navigationBarsPadding().padding(bottom = 18.dp),
             )
         }

@@ -1,0 +1,28 @@
+package com.saerling.omnibook.ui
+
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.saerling.omnibook.data.Author
+import com.saerling.omnibook.data.Network
+import com.saerling.omnibook.data.Post
+
+/** Páginas que se abren encima de las pestañas: una publicación con sus comentarios, un perfil o Guardados. */
+sealed interface Page {
+    data class Detail(val post: Post) : Page
+    data class Profile(val author: Author, val network: Network) : Page
+    data object Saved : Page
+}
+
+class PageNav(
+    val post: (Post) -> Unit = {},
+    val profile: (Author, Network) -> Unit = { _, _ -> },
+    val saved: () -> Unit = {},
+)
+
+val LocalPageNav = staticCompositionLocalOf { PageNav() }
+
+/** La versión más reciente de una publicación (con me gusta y respuestas al día). */
+fun AppState.findPost(id: String): Post? =
+    (pools.values.asSequence().flatten() + tabFeeds.values.asSequence().flatten() + search.posts.asSequence() +
+        thread.nodes.asSequence().flatMap { sequenceOf(it.post) + it.children } + profile.info?.posts.orEmpty().asSequence() +
+        settings.savedItems.asSequence().map { it.post })
+        .firstOrNull { it.id == id }

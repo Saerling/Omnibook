@@ -321,11 +321,12 @@ fun tabIcon(t: Tab): ImageVector = when (t) {
 
 /** Dock flotante centrado, como el de macOS: el punto bajo el ícono marca la pantalla activa. */
 @Composable
-fun Dock(current: Tab?, onSelect: (Tab) -> Unit, activityDot: Boolean, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(24.dp)
+fun Dock(current: Tab?, onSelect: (Tab) -> Unit, activityDot: Boolean, modifier: Modifier = Modifier, onCompose: (() -> Unit)? = null) {
+    val shape = RoundedCornerShape(26.dp)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
     Row(
-        modifier
-            .shadow(18.dp, shape, ambientColor = Color(0xFF101218), spotColor = Color(0xFF101218))
+        Modifier
+            .shadow(18.dp, shape, ambientColor = Color(0xFF101010), spotColor = Color(0xFF101010))
             .clip(shape)
             .background(Nord.DockGlass)
             .border(1.dp, Nord.Line, shape)
@@ -336,8 +337,9 @@ fun Dock(current: Tab?, onSelect: (Tab) -> Unit, activityDot: Boolean, modifier:
             val sel = t == current
             Box(
                 Modifier
-                    .size(52.dp, 50.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .size(50.dp, 50.dp)
+                    .clip(RoundedCornerShape(19.dp))
+                    .background(if (sel) Nord.Slate else Color.Transparent)
                     .selectable(selected = sel, role = Role.Tab, onClick = { onSelect(t) })
                     .semantics { contentDescription = t.label },
                 contentAlignment = Alignment.Center,
@@ -351,6 +353,20 @@ fun Dock(current: Tab?, onSelect: (Tab) -> Unit, activityDot: Boolean, modifier:
                 }
             }
         }
+    }
+    if (onCompose != null) {
+        Box(
+            Modifier
+                .shadow(18.dp, RoundedCornerShape(20.dp), ambientColor = Color(0xFF101010), spotColor = Color(0xFF101010))
+                .size(58.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Nord.Frost)
+                .clickable(onClickLabel = "Publicar", role = Role.Button, onClick = onCompose),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Ic.Plus, "Publicar", tint = Nord.Ink, modifier = Modifier.size(24.dp))
+        }
+    }
     }
 }
 

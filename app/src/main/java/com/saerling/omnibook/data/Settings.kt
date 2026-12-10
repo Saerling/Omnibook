@@ -52,6 +52,8 @@ class SettingsStore(private val context: Context) {
             hiddenColumns = p[HIDDEN]?.mapNotNull { Network.fromMono(it) }?.toSet() ?: d.hiddenColumns,
             desktopWeb = p[DESKTOP]?.mapNotNull { Network.fromMono(it) }?.toSet() ?: d.desktopWeb,
             saved = p[SAVED] ?: emptySet(),
+            savedItems = p[SAVED_ITEMS]?.let { readSaved(it) } ?: emptyList(),
+            collections = p[COLLECTIONS]?.let { readList(it) } ?: d.collections,
             affinity = p[AFFINITY]?.let { readMap(it) } ?: emptyMap(),
         )
     }
@@ -76,8 +78,59 @@ class SettingsStore(private val context: Context) {
         p[HIDDEN] = s.hiddenColumns.map { it.mono }.toSet()
         p[DESKTOP] = s.desktopWeb.map { it.mono }.toSet()
         p[SAVED] = s.saved
+        p[SAVED_ITEMS] = buildJsonArray {
+            s.savedItems.forEach { i ->
+                val q = i.post
+                addJsonObject {
+                    put("id", q.id); put("n", q.network.mono); put("t", q.text); put("at", q.createdAt)
+                    put("an", q.author.name); put("ah", q.author.handle); put("ac", q.author.avatarColor)
+                    q.author.avatarUrl?.let { put("aa", it) }; q.author.did?.let { put("ad", it) }
+                    q.url?.let { put("u", it) }; q.title?.let { put("ti", it) }; coverOf(q)?.let { put("c", it) }
+                    q.video?.youtubeId?.let { put("yt", it) }
+                    q.ref?.let { put("ru", it.uri); put("rc", it.cid); put("rru", it.rootUri); put("rrc", it.rootCid) }
+                    put("l", q.likes); put("r", q.replies); put("rp", q.reposts)
+                    i.collection?.let { put("col", it) }; put("sa", i.savedAt)
+                }
+            }
+        }.toString()
+        p[COLLECTIONS] = buildJsonArray { s.collections.forEach { add(it) } }.toString()
         p[AFFINITY] = buildJsonObject { s.affinity.forEach { (k, v) -> put(k, v) } }.toString()
     }
+
+    private fun coverOf(q: Post): String? = when (val m = q.media) {
+        is Media.Images -> m.items.firstOrNull()?.url
+        is Media.Video -> m.cover.url
+        is Media.Link -> m.cover?.url
+        else -> null
+    }
+
+    private fun readSaved(s: String): List<SavedItem>? = runCatching {
+        Json.parseToJsonElement(s).jsonArray.objs().mapNotNull { o ->
+            val n = Network.fromMono(o.str("n") ?: "") ?: return@mapNotNull null
+            val cover = o.str("c")?.let { Picture(url = it, aspect = 1.3f) }
+            val yt = o.str("yt")
+            val ru = o.str("ru")
+            SavedItem(
+                post = Post(
+                    id = o.str("id") ?: return@mapNotNull null,
+                    network = n,
+                    author = Author(o.str("an") ?: "", o.str("ah") ?: "", o.num("ac") ?: 0xFF4A463F, o.str("aa"), o.str("ad")),
+                    text = o.str("t") ?: "",
+                    createdAt = o.num("at") ?: 0L,
+                    media = when {
+                        yt != null -> Media.Video(cover ?: Picture(), youtubeId = yt, vertical = false)
+                        cover != null -> Media.Images(listOf(cover))
+                        else -> null
+                    },
+                    likes = o.int("l") ?: 0, replies = o.int("r") ?: 0, reposts = o.int("rp") ?: 0,
+                    url = o.str("u"), title = o.str("ti"),
+                    ref = ru?.let { PostRef(it, o.str("rc") ?: "", o.str("rru") ?: it, o.str("rrc") ?: "") },
+                ),
+                collection = o.str("col"),
+                savedAt = o.num("sa") ?: 0L,
+            )
+        }
+    }.getOrNull()
 
     private fun readFeeds(s: String): List<CustomFeed>? = runCatching {
         Json.parseToJsonElement(s).jsonArray.objs().map { o ->
@@ -108,6 +161,8 @@ class SettingsStore(private val context: Context) {
         val HIDDEN = stringSetPreferencesKey("columnas_ocultas_v2")
         val DESKTOP = stringSetPreferencesKey("web_escritorio_v2")
         val SAVED = stringSetPreferencesKey("guardados")
+        val SAVED_ITEMS = stringPreferencesKey("guardados_items")
+        val COLLECTIONS = stringPreferencesKey("colecciones")
         val AFFINITY = stringPreferencesKey("afinidad")
     }
 }

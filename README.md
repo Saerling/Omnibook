@@ -1,6 +1,6 @@
 # Omnibook
 
-Todas tus redes en una sola app para Android: un feed mezclado, cada red por separado, un reproductor de videos verticales, búsqueda en todas a la vez, la actividad junta y una hoja para publicar en varias redes con un solo texto. Estética Nord con dock flotante tipo macOS.
+Todas tus redes en una sola app para Android: un feed mezclado, cada red por separado, un reproductor de videos verticales, búsqueda en todas a la vez, la actividad junta y una hoja para publicar en varias redes con un solo texto. Estética grafito tibio con acento arena y dock flotante tipo macOS. Cada publicación se abre dentro de la app con sus comentarios en hilo, y puedes guardar lo que quieras en colecciones (Guardados) y ver el perfil de cada autor.
 
 Todo lo que ves es real: no hay contenido de ejemplo. Los datos inventados solo existen en las pruebas (`app/src/test`).
 

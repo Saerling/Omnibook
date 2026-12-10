@@ -30,27 +30,27 @@ enum class Network(
     val defaultWeight: Int,
 ) {
     THREADS(
-        "th", "Threads", 0xFFECEFF4, 0xFF242933, Kind.WEB, 500, "com.instagram.barcelona",
+        "th", "Threads", 0xFFEDE8DF, 0xFF141310, Kind.WEB, 500, "com.instagram.barcelona",
         "https://www.threads.com/", listOf("threads.com", "threads.net", "instagram.com", "facebook.com", "meta.com"), "Threads", 30,
     ),
     INSTAGRAM(
-        "ig", "Instagram", 0xFFB48EAD, 0xFF242933, Kind.WEB, 2200, "com.instagram.android",
+        "ig", "Instagram", 0xFFD79BC4, 0xFF141310, Kind.WEB, 2200, "com.instagram.android",
         "https://www.instagram.com/", listOf("instagram.com", "facebook.com", "meta.com"), "Reels · Instagram", 30,
     ),
     X(
-        "x", "X", 0xFF5B677F, 0xFFECEFF4, Kind.WEB, 280, "com.twitter.android",
+        "x", "X", 0xFFBDB7AC, 0xFF141310, Kind.WEB, 280, "com.twitter.android",
         "https://x.com/home", listOf("x.com", "twitter.com"), "X", 35,
     ),
     BLUESKY(
-        "bs", "Bluesky", 0xFF88C0D0, 0xFF242933, Kind.API, 300, "xyz.blueskyweb.app",
+        "bs", "Bluesky", 0xFF8AB4F0, 0xFF141310, Kind.API, 300, "xyz.blueskyweb.app",
         "https://bsky.app", listOf("bsky.app"), "Bluesky", 55,
     ),
     TIKTOK(
-        "tt", "TikTok", 0xFFEBCB8B, 0xFF242933, Kind.WEB, 2200, "com.zhiliaoapp.musically",
+        "tt", "TikTok", 0xFF7FD6C8, 0xFF141310, Kind.WEB, 2200, "com.zhiliaoapp.musically",
         "https://www.tiktok.com/", listOf("tiktok.com", "tiktokv.com"), "TikTok", 20,
     ),
     YOUTUBE(
-        "yt", "YouTube", 0xFFD08770, 0xFF242933, Kind.API, 10000, "com.google.android.youtube",
+        "yt", "YouTube", 0xFFF07A6A, 0xFF141310, Kind.API, 10000, "com.google.android.youtube",
         "https://www.youtube.com", listOf("youtube.com"), "Shorts · YouTube", 45,
     );
 
@@ -116,7 +116,7 @@ sealed interface Media {
 data class Author(
     val name: String,
     val handle: String,
-    val avatarColor: Long = 0xFF4C566A,
+    val avatarColor: Long = 0xFF4A463F,
     val avatarUrl: String? = null,
     val did: String? = null,
 ) {
@@ -157,6 +157,24 @@ data class Post(
 ) {
     val video: Media.Video? get() = media as? Media.Video
 }
+
+/** Una respuesta de un hilo, con las respuestas que le cuelgan (un nivel más). */
+data class ThreadNode(val post: Post, val children: List<Post> = emptyList())
+
+/** Perfil de una persona: lo que su red cuenta de ella y sus últimas publicaciones. */
+data class ProfileInfo(
+    val author: Author,
+    val bio: String = "",
+    val followers: Int? = null,
+    val following: Int? = null,
+    val postsCount: Int? = null,
+    val banner: String? = null,
+    val followed: Boolean = false,
+    val posts: List<Post> = emptyList(),
+)
+
+/** Publicación guardada: una copia ligera, para verla aunque ya no esté en el feed. */
+data class SavedItem(val post: Post, val collection: String? = null, val savedAt: Long = 0L)
 
 data class FeedTab(val id: String, val label: String)
 
@@ -224,10 +242,12 @@ data class MixSettings(
     /** Webs abiertas en modo escritorio (útil si la versión móvil insiste en mandarte a la app). */
     val desktopWeb: Set<Network> = Network.webs.toSet(),
     val saved: Set<String> = emptySet(),
+    val savedItems: List<SavedItem> = emptyList(),
+    val collections: List<String> = listOf("Leer luego"),
     val affinity: Map<String, Int> = emptyMap(),
 )
 
-private val AvatarColors = longArrayOf(0xFF4C6A8F, 0xFF7B6580, 0xFF46706F, 0xFF8A5A4A, 0xFF5F6B4A, 0xFF4C566A)
+private val AvatarColors = longArrayOf(0xFF6B5A45, 0xFF5E4B5C, 0xFF4E5E4A, 0xFF7A5446, 0xFF5A5F3E, 0xFF4A463F)
 
 /** Color de avatar estable para quien no tiene foto. */
 fun colorFor(seed: String): Long = AvatarColors[(seed.hashCode() and 0x7fffffff) % AvatarColors.size]

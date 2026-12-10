@@ -137,6 +137,9 @@ class YouTubeClient(private val auth: YouTubeAuth) {
     suspend fun search(q: String): JsonObject =
         call("GET", "search", listOf("part" to "snippet", "q" to q, "type" to "video,channel", "maxResults" to "20"))
 
+    suspend fun commentThreads(videoId: String): JsonObject =
+        call("GET", "commentThreads", listOf("part" to "snippet,replies", "videoId" to videoId, "maxResults" to "40", "order" to "relevance", "textFormat" to "plainText"))
+
     suspend fun rate(videoId: String, like: Boolean) {
         call("POST", "videos/rate", listOf("id" to videoId, "rating" to if (like) "like" else "none"))
     }

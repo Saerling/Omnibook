@@ -12,6 +12,8 @@ import com.saerling.omnibook.data.Post
 import com.saerling.omnibook.data.PostRef
 import com.saerling.omnibook.data.SearchResult
 import com.saerling.omnibook.data.SocialSource
+import com.saerling.omnibook.data.ThreadNode
+import com.saerling.omnibook.data.int
 import com.saerling.omnibook.data.arr
 import com.saerling.omnibook.data.bluesky.BlueskySource
 import com.saerling.omnibook.data.colorFor
@@ -209,6 +211,34 @@ class YouTubeSource(private val api: YouTubeClient) : SocialSource {
     }
 
     override suspend fun markSeen() {}
+
+    override suspend fun thread(post: Post): List<ThreadNode> {
+        val vid = post.video?.youtubeId ?: post.id.removePrefix("yt:")
+        return api.commentThreads(vid).arr("items")?.objs().orEmpty().mapNotNull { t ->
+            val sn = t.obj("snippet") ?: return@mapNotNull null
+            val top = sn.obj("topLevelComment")?.let { comment(it, vid) } ?: return@mapNotNull null
+            ThreadNode(
+                top.copy(replies = sn.int("totalReplyCount") ?: 0),
+                t.obj("replies")?.arr("comments")?.objs().orEmpty().mapNotNull { comment(it, vid) }.reversed(),
+            )
+        }
+    }
+
+    private fun comment(c: JsonObject, vid: String): Post? {
+        val id = c.str("id") ?: return null
+        val s = c.obj("snippet") ?: return null
+        val name = s.str("authorDisplayName") ?: return null
+        return Post(
+            id = "ytc:$id",
+            network = Network.YOUTUBE,
+            author = Author(name.removePrefix("@"), name.takeIf { it.startsWith("@") } ?: "", colorFor(name), s.str("authorProfileImageUrl")),
+            text = s.str("textDisplay") ?: s.str("textOriginal") ?: "",
+            createdAt = BlueskySource.parseTime(s.str("publishedAt")),
+            likes = s.int("likeCount") ?: 0,
+            url = "https://www.youtube.com/watch?v=$vid&lc=$id",
+            ref = PostRef(uri = "yt:$vid", cid = "", rootUri = "yt:$vid", rootCid = ""),
+        )
+    }
 
     companion object {
         const val SUBS = "subs"

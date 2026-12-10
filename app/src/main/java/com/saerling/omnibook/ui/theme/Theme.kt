@@ -15,33 +15,33 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.saerling.omnibook.R
 
-/** Paleta Nord (Polar Night, Snow Storm, Frost y Aurora) con un gris secundario que pasa contraste 4,5:1. */
+/** Paleta de Omnibook: grafito tibio, texto crema y un solo acento arena (el nombre Nord se queda por historia). */
 object Nord {
-    val Bg = Color(0xFF2E3440)
-    val Surface = Color(0xFF3B4252)
-    val Raised = Color(0xFF434C5E)
-    val Slate = Color(0xFF4C566A)
-    val Dim = Color(0xFF616E88)
-    val Snow = Color(0xFFECEFF4)
-    val Snow2 = Color(0xFFE5E9F0)
-    val Snow3 = Color(0xFFD8DEE9)
-    val Muted = Color(0xFFA7B1C2)
-    val Frost = Color(0xFF88C0D0)
-    val Teal = Color(0xFF8FBCBB)
-    val Blue = Color(0xFF5E81AC)
-    val Blue2 = Color(0xFF81A1C1)
-    val Ink = Color(0xFF242933)
-    val Deep = Color(0xFF1F232B)
-    val Yellow = Color(0xFFEBCB8B)
-    val Orange = Color(0xFFD08770)
-    val Red = Color(0xFFBF616A)
-    val Rose = Color(0xFFD88A92)
-    val Purple = Color(0xFFB48EAD)
-    val Green = Color(0xFFA3BE8C)
-    val Hairline = Color(0x0FECEFF4)
-    val Line = Color(0x1AECEFF4)
-    val Glass = Color(0xC72E3440)
-    val DockGlass = Color(0xD63B4252)
+    val Bg = Color(0xFF111110)
+    val Surface = Color(0xFF1A1917)
+    val Raised = Color(0xFF23221F)
+    val Slate = Color(0xFF2E2C28)
+    val Dim = Color(0xFF4A463F)
+    val Snow = Color(0xFFF3EFE7)
+    val Snow2 = Color(0xFFECE7DE)
+    val Snow3 = Color(0xFFC9C3B8)
+    val Muted = Color(0xFFA8A296)
+    val Frost = Color(0xFFE8B86D)
+    val Teal = Color(0xFF7FD6C8)
+    val Blue = Color(0xFFC99A52)
+    val Blue2 = Color(0xFFE3C9A0)
+    val Ink = Color(0xFF141310)
+    val Deep = Color(0xFF0B0B0A)
+    val Yellow = Color(0xFFE8B86D)
+    val Orange = Color(0xFFF07A6A)
+    val Red = Color(0xFFF08A6C)
+    val Rose = Color(0xFFF08A6C)
+    val Purple = Color(0xFFD79BC4)
+    val Green = Color(0xFF7FD6B4)
+    val Hairline = Color(0x0FF3EFE7)
+    val Line = Color(0x1AF3EFE7)
+    val Glass = Color(0xE6111110)
+    val DockGlass = Color(0xE81E1C19)
 }
 
 val InterFamily = FontFamily(
@@ -59,11 +59,11 @@ val MonoFamily = FontFamily(
 
 /** Estilos de texto: Inter para la interfaz y JetBrains Mono para handles, horas y contadores. */
 object Ty {
-    val wordmark = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Bold, fontSize = 27.sp, lineHeight = 28.sp, letterSpacing = (-0.04).em, color = Nord.Snow)
+    val wordmark = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 34.sp, letterSpacing = (-0.035).em, color = Nord.Snow)
     val meta = TextStyle(fontFamily = MonoFamily, fontSize = 11.sp, lineHeight = 14.sp, color = Nord.Muted)
     val metaSmall = TextStyle(fontFamily = MonoFamily, fontSize = 10.5.sp, lineHeight = 13.sp, color = Nord.Muted)
     val count = TextStyle(fontFamily = MonoFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 14.sp, color = Nord.Muted)
-    val body = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 21.sp, color = Nord.Snow2)
+    val body = TextStyle(fontFamily = InterFamily, fontSize = 15.sp, lineHeight = 22.sp, color = Nord.Snow2)
     val bodySmall = TextStyle(fontFamily = InterFamily, fontSize = 13.5.sp, lineHeight = 19.sp, color = Nord.Snow2)
     val name = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp, color = Nord.Snow)
     val label = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 16.sp, color = Nord.Snow3)

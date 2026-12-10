@@ -21,6 +21,8 @@ import com.saerling.omnibook.data.Mixer
 import com.saerling.omnibook.data.Network
 import com.saerling.omnibook.data.Person
 import com.saerling.omnibook.data.Post
+import com.saerling.omnibook.data.ProfileInfo
+import com.saerling.omnibook.data.SavedItem
 import com.saerling.omnibook.data.ScheduledPostWorker
 import com.saerling.omnibook.data.UpdateException
 import com.saerling.omnibook.data.YouTubeAccount
@@ -189,11 +191,18 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
                 pools = s.pools.mapValues { it.value.upd() },
                 tabFeeds = s.tabFeeds.mapValues { it.value.upd() },
                 search = s.search.copy(posts = s.search.posts.upd()),
+                thread = s.thread.copy(nodes = s.thread.nodes.map { n -> n.copy(post = if (n.post.id == id) f(n.post) else n.post, children = n.children.upd()) }),
+                profile = s.profile.copy(info = s.profile.info?.let { i -> i.copy(posts = i.posts.upd()) }),
+                settings = s.settings.copy(savedItems = s.settings.savedItems.map { if (it.post.id == id) it.copy(post = f(it.post)) else it }),
             )
         }
     }
 
     override fun toggleLike(p: Post) {
+        if (p.id.startsWith("ytc:")) {
+            toast("YouTube no deja dar me gusta a comentarios desde otras apps.")
+            return
+        }
         if (p.network.isWeb) {
             openInWeb(p.network, p.url)
             return
@@ -233,8 +242,97 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
 
     override fun toggleSave(p: Post) {
         val saved = p.id in _state.value.settings.saved
-        settings { it.copy(saved = if (saved) it.saved - p.id else it.saved + p.id) }
+        settings {
+            if (saved) it.copy(saved = it.saved - p.id, savedItems = it.savedItems.filterNot { i -> i.post.id == p.id })
+            else it.copy(saved = it.saved + p.id, savedItems = listOf(SavedItem(p, null, System.currentTimeMillis())) + it.savedItems.filterNot { i -> i.post.id == p.id })
+        }
         toast(if (saved) "Quitado de guardados" else "Guardado")
+    }
+
+    override fun saveTo(p: Post, collection: String?) {
+        settings { s ->
+            val rest = s.savedItems.filterNot { it.post.id == p.id }
+            val old = s.savedItems.firstOrNull { it.post.id == p.id }
+            s.copy(saved = s.saved + p.id, savedItems = listOf(SavedItem(p, collection, old?.savedAt ?: System.currentTimeMillis())) + rest)
+        }
+        toast(if (collection == null) "Guardado" else "Guardado en $collection")
+    }
+
+    override fun addCollection(name: String) {
+        val n = name.trim()
+        if (n.isEmpty()) return
+        settings { if (n in it.collections) it else it.copy(collections = it.collections + n) }
+    }
+
+    override fun noteOpened(p: Post) {
+        settings { s ->
+            val aff = s.affinity.toMutableMap()
+            aff["a:" + p.author.key] = (aff["a:" + p.author.key] ?: 0) + 1
+            aff["n:" + p.network.mono] = (aff["n:" + p.network.mono] ?: 0) + 1
+            s.copy(affinity = aff.entries.sortedByDescending { it.value }.take(300).associate { it.key to it.value })
+        }
+    }
+
+    override fun loadThread(p: Post, force: Boolean) {
+        val cur = _state.value.thread
+        if (!force && cur.postId == p.id && (cur.loading || cur.nodes.isNotEmpty())) return
+        _state.update { it.copy(thread = ThreadState(p.id, loading = true, nodes = if (cur.postId == p.id) cur.nodes else emptyList())) }
+        if (p.network.isWeb || c.source(p.network) == null) {
+            _state.update { it.copy(thread = ThreadState(p.id)) }
+            return
+        }
+        viewModelScope.launch {
+            runCatching { source(p.network).thread(p) }
+                .onSuccess { nodes -> _state.update { s -> if (s.thread.postId == p.id) s.copy(thread = ThreadState(p.id, nodes = nodes)) else s } }
+                .onFailure { e -> _state.update { s -> if (s.thread.postId == p.id) s.copy(thread = ThreadState(p.id, error = friendly(e))) else s } }
+        }
+    }
+
+    override fun loadProfile(a: Author, n: Network) {
+        val key = n.mono + ":" + a.key
+        val mine = _state.value.pools[n].orEmpty().filter { it.author.key == a.key }
+        _state.update { it.copy(profile = ProfileState(key, loading = true, info = ProfileInfo(a, posts = mine))) }
+        val src = c.source(n) ?: run {
+            _state.update { s -> s.copy(profile = s.profile.copy(loading = false)) }
+            return
+        }
+        viewModelScope.launch {
+            runCatching { src.profile(a) }
+                .onSuccess { info ->
+                    _state.update { s ->
+                        if (s.profile.key != key) s
+                        else s.copy(profile = ProfileState(key, info = info?.let { if (it.posts.isEmpty()) it.copy(posts = mine) else it } ?: ProfileInfo(a, posts = mine)))
+                    }
+                }
+                .onFailure { e -> _state.update { s -> if (s.profile.key == key) s.copy(profile = s.profile.copy(loading = false, error = friendly(e))) else s } }
+        }
+    }
+
+    override fun reply(to: Post, text: String, onDone: () -> Unit) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        viewModelScope.launch {
+            runCatching { source(to.network).publish(t, emptyList(), to.ref) }
+                .onSuccess {
+                    updatePost(to.id) { it.copy(replies = it.replies + 1) }
+                    onDone()
+                    toast("Respuesta publicada")
+                    delay(1200)
+                    refreshThreadFor(to)
+                }
+                .onFailure { e -> toast("No se pudo: ${friendly(e)}") }
+        }
+    }
+
+    private fun refreshThreadFor(to: Post) {
+        val root = _state.value.thread.postId ?: return
+        val p = findPost(root) ?: to
+        loadThread(p, force = true)
+    }
+
+    private fun findPost(id: String): Post? = _state.value.let { s ->
+        (s.pools.values.flatten() + s.tabFeeds.values.flatten() + s.search.posts + s.settings.savedItems.map { it.post } + s.profile.info?.posts.orEmpty())
+            .firstOrNull { it.id == id }
     }
 
     private fun startActivity(intent: Intent) {
@@ -243,13 +341,6 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     }
 
     override fun open(p: Post) {
-        // Cuenta lo que abres para el orden «lo que más abres» (se queda en el celular).
-        settings { s ->
-            val aff = s.affinity.toMutableMap()
-            aff["a:" + p.author.key] = (aff["a:" + p.author.key] ?: 0) + 1
-            aff["n:" + p.network.mono] = (aff["n:" + p.network.mono] ?: 0) + 1
-            s.copy(affinity = aff.entries.sortedByDescending { it.value }.take(300).associate { it.key to it.value })
-        }
         if (p.network.isWeb) openInWeb(p.network, p.url) else p.url?.let { openUrl(it) }
     }
 

@@ -20,6 +20,12 @@ import com.saerling.omnibook.ui.Tab
 import com.saerling.omnibook.ui.UpdateState
 import com.saerling.omnibook.ui.theme.Nord
 import com.saerling.omnibook.ui.theme.OmnibookTheme
+import com.saerling.omnibook.ui.ThreadState
+import com.saerling.omnibook.ui.ProfileState
+import com.saerling.omnibook.ui.Page
+import com.saerling.omnibook.data.ThreadNode
+import com.saerling.omnibook.data.SavedItem
+import com.saerling.omnibook.data.ProfileInfo
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +65,26 @@ class CapturasTest {
     @Test fun inicio() = capturar("01-inicio") { AppContent(state, NoActions) }
 
     /** La primera vez, sin ninguna cuenta conectada. */
+    private fun conHilo(): AppState {
+        val p = state.pools.getValue(Network.BLUESKY).first { it.media != null }
+        val r = state.pools.getValue(Network.BLUESKY).filter { it.id != p.id }.take(3)
+        return state.copy(
+            thread = ThreadState(p.id, nodes = listOf(ThreadNode(r[0].copy(likes = 42), listOf(r[1], r[2])), ThreadNode(r[1]), ThreadNode(r[2].copy(replies = 4)))),
+            settings = state.settings.copy(saved = state.settings.saved + p.id, savedItems = (r + p).map { SavedItem(it, if (it == p) "Leer luego" else null, it.createdAt) }),
+        )
+    }
+
+    @Test fun publicacion() = conHilo().let { s -> capturar("11-publicacion") { AppContent(s, NoActions, startPage = Page.Detail(s.pools.getValue(Network.BLUESKY).first { it.media != null })) } }
+
+    @Test fun guardarEn() = conHilo().let { s -> capturar("11b-guardar-en", { rule.onNodeWithText("Guardado").performClick() }) { AppContent(s, NoActions, startPage = Page.Detail(s.pools.getValue(Network.BLUESKY).first { it.media != null })) } }
+
+    @Test fun perfil() = conHilo().let { s ->
+        val a = s.pools.getValue(Network.BLUESKY).first().author
+        capturar("12-perfil") { AppContent(s.copy(profile = ProfileState(Network.BLUESKY.mono + ":" + a.key, info = ProfileInfo(a, bio = "Diseño de interfaces y temas para Android.", followers = 18400, following = 312, postsCount = 940, posts = s.pools.getValue(Network.BLUESKY).filter { it.author.key == a.key }))), NoActions, startPage = Page.Profile(a, Network.BLUESKY)) }
+    }
+
+    @Test fun guardados() = conHilo().let { s -> capturar("13-guardados") { AppContent(s, NoActions, startPage = Page.Saved) } }
+
     @Test fun bienvenida() = capturar("01b-bienvenida") { AppContent(AppState(), NoActions) }
 
     @Test fun redes() = capturar("02-redes") { AppContent(state, NoActions, startTab = Tab.NETWORKS) }

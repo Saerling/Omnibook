@@ -53,6 +53,7 @@ import com.saerling.omnibook.data.Media
 import com.saerling.omnibook.data.Network
 import com.saerling.omnibook.data.Post
 import com.saerling.omnibook.ui.Actions
+import com.saerling.omnibook.ui.LocalPageNav
 import com.saerling.omnibook.ui.theme.Ic
 import com.saerling.omnibook.ui.theme.Nord
 import com.saerling.omnibook.ui.theme.Ty
@@ -72,9 +73,12 @@ fun PostCard(
     compact: Boolean = false,
     onReply: (Post) -> Unit = {},
     onVideo: (Post) -> Unit = {},
+    /** En la pantalla de la publicación la tarjeta ya está abierta: no se vuelve a abrir al tocarla. */
+    detail: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(if (compact) 16.dp else 20.dp)
-    val pad = if (compact) 12.dp else 14.dp
+    val pages = LocalPageNav.current
+    val shape = RoundedCornerShape(if (compact) 16.dp else 24.dp)
+    val pad = if (compact) 12.dp else 16.dp
     var revealed by remember(post.id) { mutableStateOf(false) }
     val hidden = blur && post.sensitive && !revealed
     Column(
@@ -82,9 +86,8 @@ fun PostCard(
             .fillMaxWidth()
             .clip(shape)
             .background(Nord.Surface)
-            .border(1.dp, Nord.Hairline, shape)
-            .clickable(onClickLabel = "Abrir publicación") { actions.open(post) }
-            .padding(start = pad, end = pad, top = if (compact) 10.dp else 12.dp),
+            .then(if (detail) Modifier else Modifier.clickable(onClickLabel = "Abrir publicación") { pages.post(post) })
+            .padding(start = pad, end = pad, top = if (compact) 12.dp else 16.dp),
     ) {
         val reposter = post.repostedBy
         if (reposter != null) RepostLine(reposter, compact)
@@ -110,9 +113,10 @@ private fun RepostLine(name: String, compact: Boolean) {
 
 @Composable
 private fun Header(post: Post, actions: Actions, showBadge: Boolean, compact: Boolean) {
+    val pages = LocalPageNav.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)) {
-        Avatar(post.author, if (compact) 28.dp else 36.dp)
-        Column(Modifier.weight(1f)) {
+        Avatar(post.author, if (compact) 28.dp else 38.dp, Modifier.clip(CircleShape).clickable(onClickLabel = "Ver perfil") { pages.profile(post.author, post.network) })
+        Column(Modifier.weight(1f).clickable(onClickLabel = "Ver perfil") { pages.profile(post.author, post.network) }) {
             Text(
                 post.author.name,
                 style = if (compact) Ty.name.copy(fontSize = 13.sp, lineHeight = 16.sp) else Ty.name,
@@ -393,7 +397,10 @@ private fun CountButton(icon: ImageVector, count: String, description: String, t
 }
 
 @Composable
-private fun ActionRow(post: Post, actions: Actions, saved: Boolean, compact: Boolean, onReply: (Post) -> Unit) {
+private fun ActionRow(post: Post, actions: Actions, saved: Boolean, compact: Boolean, onReplyWeb: (Post) -> Unit) {
+    val pages = LocalPageNav.current
+    // En las redes por API, «responder» abre la publicación con sus comentarios; en las web, su web.
+    val onReply: (Post) -> Unit = { if (it.network.isWeb) onReplyWeb(it) else pages.post(it) }
     Row(Modifier.fillMaxWidth().bleed(8.dp).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         val heartFirst = post.network == Network.INSTAGRAM || post.network == Network.TIKTOK || post.network == Network.YOUTUBE
         val likeTint = if (post.liked) Nord.Red else Nord.Muted
@@ -423,7 +430,7 @@ private fun ActionRow(post: Post, actions: Actions, saved: Boolean, compact: Boo
         val thread = post.threadSize
         if (thread != null) {
             Box(
-                Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { actions.open(post) }.padding(horizontal = 8.dp),
+                Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { pages.post(post) }.padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text("Ver hilo · $thread", style = Ty.label.copy(color = Nord.Frost, fontSize = 12.sp))

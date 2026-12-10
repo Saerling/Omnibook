@@ -13,6 +13,8 @@ import com.saerling.omnibook.data.Network
 import com.saerling.omnibook.data.Person
 import com.saerling.omnibook.data.Post
 import com.saerling.omnibook.data.PostRef
+import com.saerling.omnibook.data.ProfileInfo
+import com.saerling.omnibook.data.ThreadNode
 import com.saerling.omnibook.data.YouTubeAccount
 
 data class BskyAccount(val did: String, val handle: String, val displayName: String?, val avatar: String?)
@@ -41,6 +43,12 @@ data class UpdateState(
     val needsPermission: Boolean = false,
 )
 
+/** Respuestas de la publicación abierta. */
+data class ThreadState(val postId: String? = null, val loading: Boolean = false, val nodes: List<ThreadNode> = emptyList(), val error: String? = null)
+
+/** Perfil abierto. */
+data class ProfileState(val key: String? = null, val loading: Boolean = false, val info: ProfileInfo? = null, val error: String? = null)
+
 data class AppState(
     val settings: MixSettings = MixSettings(),
     val account: BskyAccount? = null,
@@ -64,6 +72,8 @@ data class AppState(
     val loginBusy: Boolean = false,
     val loginError: String? = null,
     val update: UpdateState = UpdateState(),
+    val thread: ThreadState = ThreadState(),
+    val profile: ProfileState = ProfileState(),
     /** Webs con sesión (TikTok siempre: muestra «Para ti» sin cuenta). */
     val webSessions: Set<Network> = emptySet(),
     /** Publicación o perfil para abrir en la web de su red, dentro de la app. */
@@ -129,6 +139,13 @@ interface Actions {
     fun toggleRepost(p: Post) {}
     fun toggleSave(p: Post) {}
     fun open(p: Post) {}
+    /** Cuenta una publicación abierta dentro de Omnibook (para el orden «lo que más abres»). */
+    fun noteOpened(p: Post) {}
+    fun loadThread(p: Post, force: Boolean = false) {}
+    fun loadProfile(a: Author, n: Network) {}
+    fun saveTo(p: Post, collection: String?) {}
+    fun addCollection(name: String) {}
+    fun reply(to: Post, text: String, onDone: () -> Unit) {}
     fun share(p: Post) {}
     fun openUrl(url: String) {}
     fun openNetworkApp(n: Network) {}

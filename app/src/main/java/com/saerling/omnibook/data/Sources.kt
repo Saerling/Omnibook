@@ -22,6 +22,12 @@ interface SocialSource {
     suspend fun follow(id: String): Boolean
     suspend fun markSeen()
 
+    /** Respuestas de una publicación (comentarios en YouTube). */
+    suspend fun thread(post: Post): List<ThreadNode> = emptyList()
+
+    /** Perfil de un autor de esta red. */
+    suspend fun profile(author: Author): ProfileInfo? = null
+
     /** Olvida lo que tenga en caché (al cambiar de cuenta). */
     fun clearCache() {}
 

@@ -11,6 +11,8 @@ import com.saerling.omnibook.data.Person
 import com.saerling.omnibook.data.Picture
 import com.saerling.omnibook.data.Post
 import com.saerling.omnibook.data.PostRef
+import com.saerling.omnibook.data.ProfileInfo
+import com.saerling.omnibook.data.ThreadNode
 import com.saerling.omnibook.data.SearchResult
 import com.saerling.omnibook.data.SocialSource
 import com.saerling.omnibook.data.arr
@@ -332,6 +334,31 @@ class BlueskySource(private val api: BlueskyClient) : SocialSource {
             put("createdAt", Instant.now().toString())
         })
         return true
+    }
+
+    override suspend fun thread(post: Post): List<ThreadNode> {
+        val uri = post.ref?.uri ?: return emptyList()
+        val t = api.postThread(uri).obj("thread") ?: return emptyList()
+        return t.arr("replies")?.objs().orEmpty().mapNotNull { r ->
+            val p = r.obj("post")?.let { postView(it) } ?: return@mapNotNull null
+            ThreadNode(p, r.arr("replies")?.objs().orEmpty().mapNotNull { c -> c.obj("post")?.let { postView(it) } })
+        }
+    }
+
+    override suspend fun profile(author: Author): ProfileInfo? = coroutineScope {
+        val actor = author.did ?: author.handle.removePrefix("@")
+        val feed = async { runCatching { api.authorFeed(actor) }.getOrNull() }
+        val p = api.profileOf(actor)
+        ProfileInfo(
+            author = author(p),
+            bio = p.str("description") ?: "",
+            followers = p.int("followersCount"),
+            following = p.int("followsCount"),
+            postsCount = p.int("postsCount"),
+            banner = p.str("banner"),
+            followed = p.obj("viewer")?.str("following") != null,
+            posts = feed.await()?.arr("feed")?.objs().orEmpty().mapNotNull { feedItem(it, true) },
+        )
     }
 
     override suspend fun markSeen() {
