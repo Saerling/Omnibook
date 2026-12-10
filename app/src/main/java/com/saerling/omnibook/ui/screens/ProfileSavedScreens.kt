@@ -124,6 +124,7 @@ fun ProfileScreen(state: AppState, actions: Actions, nav: Nav, author: Author, n
                 }
             }
         }
+        if (ps?.loading == true && posts.isNotEmpty()) item { Text("Actualizando desde ${network.label}…", style = Ty.meta, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp)) }
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                 listOf("Publicaciones", "Medios").forEachIndexed { i, label ->
@@ -137,7 +138,7 @@ fun ProfileScreen(state: AppState, actions: Actions, nav: Nav, author: Author, n
             Box(Modifier.fillMaxWidth().height(1.dp).background(Nord.Hairline))
         }
         when {
-            ps?.loading == true && posts.isEmpty() -> item { Hint("Cargando…") }
+            ps?.loading == true && posts.isEmpty() -> item { Hint(if (network.isWeb) "Leyendo el perfil desde ${network.label}…" else "Cargando…") }
             ps?.error != null && posts.isEmpty() -> item { Hint("No se pudo cargar: ${ps.error}") }
             tab == 0 && posts.isEmpty() -> item { Hint(if (network.isWeb) "Sus publicaciones están en ${network.label}." else "Sin publicaciones todavía.") }
             tab == 0 -> items(posts, key = { it.id }) { p ->

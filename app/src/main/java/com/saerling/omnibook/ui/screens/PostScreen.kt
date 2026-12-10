@@ -97,7 +97,7 @@ fun PostScreen(state: AppState, actions: Actions, nav: Nav, initial: Post, onBac
     Box(Modifier.fillMaxSize().background(Nord.Bg)) {
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 0.dp, bottom = if (canReply) 120.dp else 40.dp),
+            contentPadding = PaddingValues(top = 0.dp, bottom = if (canReply || post.network.isWeb) 120.dp else 40.dp),
         ) {
             item {
                 Row(
@@ -139,11 +139,18 @@ fun PostScreen(state: AppState, actions: Actions, nav: Nav, initial: Post, onBac
                 }
             }
             when {
-                post.network.isWeb -> item {
-                    Notice("Los comentarios de ${post.network.label} se ven en su web, con tu sesión.", "Abrir en ${post.network.label}") { actions.open(post) }
+                th == null || (th.loading && nodes.isEmpty()) -> item {
+                    Notice(if (post.network.isWeb) "Leyendo los comentarios desde ${post.network.label}…" else "Cargando comentarios…", null) {}
                 }
-                th == null || (th.loading && nodes.isEmpty()) -> item { Notice("Cargando comentarios…", null) {} }
-                th.error != null && nodes.isEmpty() -> item { Notice("No se pudieron cargar: ${th.error}", "Reintentar") { actions.loadThread(post, force = true) } }
+                th.error != null && nodes.isEmpty() -> item {
+                    Notice("No se pudieron cargar: ${th.error}", "Reintentar") { actions.loadThread(post, force = true) }
+                }
+                nodes.isEmpty() && post.network.isWeb -> item {
+                    Notice(
+                        if (state.isConnected(post.network)) "No llegaron comentarios desde ${post.network.label}." else "Inicia sesión en ${post.network.label} desde Redes para leer sus comentarios aquí.",
+                        "Ver en ${post.network.label}",
+                    ) { actions.open(post) }
+                }
                 nodes.isEmpty() -> item {
                     Notice(if (state.isConnected(post.network)) "Todavía no hay comentarios. Sé el primero." else "Conecta ${post.network.label} para ver los comentarios.", null) {}
                 }
@@ -158,6 +165,15 @@ fun PostScreen(state: AppState, actions: Actions, nav: Nav, initial: Post, onBac
                     )
                 }
             }
+        }
+
+        if (post.network.isWeb) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)
+                    .clip(RoundedCornerShape(27.dp)).background(Nord.Snow).clickable(role = Role.Button) { actions.open(post) }
+                    .padding(horizontal = 22.dp).height(52.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("Comentar en ${post.network.label}", style = Ty.label.copy(color = Nord.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)) }
         }
 
         if (canReply) {
@@ -301,7 +317,7 @@ private fun Comment(p: Post, size: Int, onLike: (Post) -> Unit, onReply: ((Post)
             }
             Text(p.text, style = Ty.body.copy(color = Nord.Snow2), modifier = Modifier.padding(top = 3.dp))
             Row(Modifier.padding(top = 2.dp).padding(start = 0.dp), verticalAlignment = Alignment.CenterVertically) {
-                val likeable = !p.id.startsWith("ytc:")
+                val likeable = !p.id.startsWith("ytc:") && !p.id.startsWith("igc:") && !p.id.startsWith("ttc:")
                 Row(
                     Modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = likeable, role = Role.Button) { onLike(p) }.padding(end = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,

@@ -277,7 +277,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         val cur = _state.value.thread
         if (!force && cur.postId == p.id && (cur.loading || cur.nodes.isNotEmpty())) return
         _state.update { it.copy(thread = ThreadState(p.id, loading = true, nodes = if (cur.postId == p.id) cur.nodes else emptyList())) }
-        if (p.network.isWeb || c.source(p.network) == null) {
+        if (c.source(p.network) == null || (p.network.isWeb && p.url == null)) {
             _state.update { it.copy(thread = ThreadState(p.id)) }
             return
         }
@@ -647,8 +647,14 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
                     }
                 }
                 .onFailure { e ->
-                    _state.update { it.copy(youtubeBusy = false) }
-                    toast(friendly(e))
+                    // A veces Google ya dio el permiso aunque la pantalla falle: se pregunta una vez más, sin pantallas.
+                    val again = runCatching { c.youtubeAuth.authorize() }.getOrNull()
+                    if (again is YouTubeGrant.Token) {
+                        finishYouTube()
+                    } else {
+                        _state.update { it.copy(youtubeBusy = false) }
+                        toast(friendly(e))
+                    }
                 }
         }
     }
@@ -827,6 +833,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             10 -> "Google no reconoce la app: revisa el cliente OAuth «Android» (paquete com.saerling.omnibook y la huella SHA-1)."
             7 -> "Sin conexión a internet."
             12501, 16 -> "Se canceló el permiso de Google."
+            8 -> "Google falló al dar el permiso. Suele pasar si tu cuenta no está en «Usuarios de prueba» del proyecto de Google Cloud (o la app no está publicada). Revisa el paso 4 del README y vuelve a intentar."
             else -> "Google respondió con el código ${e.statusCode}."
         }
         is NeedsLogin -> e.message ?: "Inicia sesión desde Redes."

@@ -6,6 +6,9 @@ import com.saerling.omnibook.data.ImageData
 import com.saerling.omnibook.data.Network
 import com.saerling.omnibook.data.Post
 import com.saerling.omnibook.data.PostRef
+import com.saerling.omnibook.data.Author
+import com.saerling.omnibook.data.ProfileInfo
+import com.saerling.omnibook.data.ThreadNode
 import com.saerling.omnibook.data.SearchResult
 import com.saerling.omnibook.data.SocialSource
 
@@ -62,6 +65,41 @@ class WebFeedSource(override val network: Network, private val harvester: Harves
 
     override suspend fun setRepost(post: Post, repost: Boolean): Post =
         throw IllegalStateException("${network.label} no deja republicar desde aquí.")
+
+    /** Abre la publicación en su web, sin mostrarla, y lee las respuestas que carga. */
+    override suspend fun thread(post: Post): List<ThreadNode> {
+        val url = post.url ?: return emptyList()
+        val got = harvester.harvest(network, url, want = 30, maxMs = 16_000, parse = { WebParsers.parse(network, it) + WebParsers.comments(network, it) })
+        // En X y Threads la página trae también «más publicaciones» sueltas: solo quedan las respuestas.
+        val replies = got.filter { it.id != post.id && it.createdAt >= post.createdAt - 60_000 && (it.isReply || network == Network.INSTAGRAM || network == Network.TIKTOK) }
+            .filterNot { it.text == post.text && it.author.key == post.author.key }
+        return replies.sortedByDescending { it.likes }.map { ThreadNode(it.copy(isReply = true)) }
+    }
+
+    /** Abre el perfil en su web y lee la bio, las cifras y sus publicaciones. */
+    override suspend fun profile(author: Author): ProfileInfo? {
+        val h = author.handle.removePrefix("@")
+        if (h.isBlank()) return null
+        val url = when (network) {
+            Network.THREADS -> "https://www.threads.com/@$h"
+            Network.INSTAGRAM -> "https://www.instagram.com/$h/"
+            Network.TIKTOK -> "https://www.tiktok.com/@$h"
+            else -> "https://x.com/$h"
+        }
+        var bits: WebParsers.ProfileBits? = null
+        val posts = harvester.harvest(network, url, want = 18, maxMs = 16_000, onBody = { b -> if (bits == null) bits = WebParsers.profile(h, b) })
+            .filter { it.author.key == author.key }
+        val b = bits
+        return ProfileInfo(
+            author = author.copy(name = b?.name?.takeIf { it.isNotBlank() } ?: author.name, avatarUrl = author.avatarUrl ?: b?.avatar),
+            bio = b?.bio.orEmpty(),
+            followers = b?.followers,
+            following = b?.following,
+            postsCount = b?.posts,
+            banner = b?.banner,
+            posts = posts,
+        )
+    }
 
     override suspend fun follow(id: String): Boolean = false
     override suspend fun markSeen() {}

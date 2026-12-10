@@ -64,9 +64,20 @@ class Harvester(private val context: Context) {
     private val gate = Semaphore(2)
 
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
-    suspend fun harvest(n: Network, url: String, want: Int = 40, maxMs: Long = 22_000): List<Post> = gate.withPermit {
+    suspend fun harvest(
+        n: Network,
+        url: String,
+        want: Int = 40,
+        maxMs: Long = 22_000,
+        parse: (String) -> List<Post> = { WebParsers.parse(n, it) },
+        /** Cada respuesta tal cual (para leer datos que no son publicaciones, como un perfil). */
+        onBody: ((String) -> Unit)? = null,
+    ): List<Post> = gate.withPermit {
         val found = ConcurrentHashMap<String, Post>()
-        val bridge = HarvestBridge { body -> runCatching { WebParsers.parse(n, body) }.getOrNull()?.forEach { found[it.id] = it } }
+        val bridge = HarvestBridge { body ->
+            runCatching { parse(body) }.getOrNull()?.forEach { found[it.id] = it }
+            if (onBody != null) runCatching { onBody(body) }
+        }
         var finished = false
         var landed = ""
         val view = withContext(Dispatchers.Main) {

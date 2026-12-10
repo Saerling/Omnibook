@@ -48,6 +48,87 @@ object WebParsers {
         return out.distinctBy { it.id }
     }
 
+    private fun roots(text: String): List<JsonElement> {
+        val body = text.trimStart().removePrefix("for (;;);")
+        return runCatching { listOf(json.parseToJsonElement(body)) }.getOrElse {
+            body.lineSequence().mapNotNull { l -> l.trim().takeIf { it.startsWith("{") }?.let { runCatching { json.parseToJsonElement(it) }.getOrNull() } }.toList()
+        }
+    }
+
+    /**
+     * Comentarios de Instagram y TikTok (llegan con otra forma que las publicaciones).
+     * En Threads y X las respuestas son publicaciones normales y ya las lee [parse].
+     */
+    fun comments(n: Network, text: String): List<Post> {
+        val out = ArrayList<Post>()
+        for (root in roots(text)) walk(root) { o ->
+            when (n) {
+                Network.INSTAGRAM -> {
+                    if (!o.present("comment_like_count") && !o.present("child_comment_count")) return@walk
+                    val t = o.str("text") ?: return@walk
+                    val u = o.obj("user")?.let { metaAuthor(it) } ?: return@walk
+                    val id = o.str("pk") ?: o.str("id") ?: return@walk
+                    out += Post(
+                        id = "igc:$id", network = n, author = u, text = t,
+                        createdAt = (o.num("created_at") ?: 0L) * 1000,
+                        likes = o.num("comment_like_count")?.toInt() ?: 0,
+                        replies = o.num("child_comment_count")?.toInt() ?: 0,
+                        isReply = true,
+                    )
+                }
+                Network.TIKTOK -> {
+                    val cid = o.str("cid") ?: return@walk
+                    val t = o.str("text") ?: return@walk
+                    val u = o.obj("user") ?: return@walk
+                    val unique = u.str("unique_id") ?: u.str("uniqueId") ?: return@walk
+                    val avatar = u.obj("avatar_thumb")?.arr("url_list")?.firstOrNull()?.let { (it as? JsonPrimitive)?.content }
+                    out += Post(
+                        id = "ttc:$cid", network = n,
+                        author = Author(u.str("nickname")?.takeIf { it.isNotBlank() } ?: unique, "@$unique", colorFor(unique), avatar),
+                        text = t,
+                        createdAt = (o.num("create_time") ?: 0L) * 1000,
+                        likes = o.num("digg_count")?.toInt() ?: 0,
+                        replies = o.num("reply_comment_total")?.toInt() ?: 0,
+                        isReply = true,
+                    )
+                }
+                else -> Unit
+            }
+        }
+        return out.distinctBy { it.id }
+    }
+
+    /** Bio y cifras de un perfil cuya cuenta es [handle] (sin @), si vienen en esta respuesta. */
+    fun profile(handle: String, text: String): ProfileBits? {
+        val h = handle.removePrefix("@").lowercase()
+        var found: ProfileBits? = null
+        for (root in roots(text)) walk(root) { o ->
+            if (found != null) return@walk
+            for (c in listOfNotNull(o, o.obj("legacy"), o.obj("user"))) {
+                val name = c.str("username") ?: c.str("screen_name") ?: c.str("uniqueId") ?: continue
+                if (name.lowercase() != h) continue
+                val stats = o.obj("stats") ?: o.obj("statsV2")
+                fun n(vararg k: String): Int? = k.firstNotNullOfOrNull { (c.num(it) ?: stats?.num(it))?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() }
+                val followers = n("follower_count", "followers_count", "followerCount")
+                val bio = c.str("biography") ?: c.str("description") ?: c.str("signature")
+                if (followers == null && bio == null) continue
+                found = ProfileBits(
+                    name = c.str("full_name") ?: c.str("name") ?: c.str("nickname"),
+                    bio = bio.orEmpty(),
+                    followers = followers,
+                    following = n("following_count", "friends_count", "followingCount"),
+                    posts = n("media_count", "statuses_count", "videoCount"),
+                    avatar = c.str("profile_pic_url_hd") ?: c.str("profile_pic_url") ?: c.str("profile_image_url_https")?.replace("_normal", "_400x400") ?: c.str("avatarLarger"),
+                    banner = c.str("profile_banner_url"),
+                )
+                break
+            }
+        }
+        return found
+    }
+
+    data class ProfileBits(val name: String?, val bio: String, val followers: Int?, val following: Int?, val posts: Int?, val avatar: String?, val banner: String?)
+
     /** Recorre todo el JSON y llama a [f] con cada objeto. */
     private fun walk(e: JsonElement, f: (JsonObject) -> Unit) {
         when (e) {
@@ -254,7 +335,7 @@ object WebParsers {
                     reposts = ((info?.num("repost_count") ?: 0L) + (info?.num("quote_count") ?: 0L)).toInt(),
                     likes = p.num("like_count")?.toInt()?.coerceAtLeast(0) ?: 0,
                     liked = p.bool("has_liked") == true,
-                    isReply = i > 0,
+                    isReply = i > 0 || info?.present("reply_to_author") == true,
                     url = "https://www.threads.com/${author.handle}/post/$code",
                 )
             }
