@@ -166,8 +166,10 @@ fun AppContent(
         if (url != null) web.load(n, url)
     }
 
+    var viewer by remember { mutableStateOf<Pair<List<com.saerling.omnibook.data.Picture>, Int>?>(null) }
     val pageNav = remember {
         PageNav(
+            image = { items, i -> if (items.isNotEmpty()) viewer = items to i },
             post = { p -> if (p.network.isWeb && p.url != null && p.media == null && p.text.isBlank()) actions.open(p) else pageStack.add(Page.Detail(p)) },
             profile = { a, n -> pageStack.add(Page.Profile(a, n)) },
             saved = { pageStack.add(Page.Saved) },
@@ -259,11 +261,18 @@ fun AppContent(
 
         val top = pageStack.lastOrNull()
         AnimatedContent(
-            targetState = top,
-            transitionSpec = { (slideInHorizontally { it / 3 } + fadeIn(tween(200))) togetherWith fadeOut(tween(140)) },
+            targetState = pageStack.size to top,
+            transitionSpec = {
+                if (targetState.first > initialState.first) {
+                    (slideInHorizontally(tween(260)) { it } + fadeIn(tween(160))) togetherWith fadeOut(tween(200))
+                } else {
+                    fadeIn(tween(120)) togetherWith (slideOutHorizontally(tween(240)) { it } + fadeOut(tween(240)))
+                }
+            },
+            contentKey = { it.second },
             label = "páginas",
             modifier = Modifier.fillMaxSize(),
-        ) { pg ->
+        ) { (_, pg) ->
             if (pg != null) Box(Modifier.fillMaxSize().background(Nord.Bg).pointerInput(Unit) {}) {
                 val back: () -> Unit = { if (pageStack.isNotEmpty()) pageStack.removeAt(pageStack.lastIndex) }
                 when (pg) {
@@ -320,6 +329,11 @@ fun AppContent(
                     )
                 }
             }
+        }
+
+        AnimatedVisibility(visible = viewer != null, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
+            val v = viewer
+            if (v != null) com.saerling.omnibook.ui.components.ImageViewer(v.first, v.second) { viewer = null }
         }
 
         AnimatedVisibility(visible = loginOpen, enter = fadeIn(), exit = fadeOut()) {

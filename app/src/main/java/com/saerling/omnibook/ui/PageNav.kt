@@ -3,6 +3,7 @@ package com.saerling.omnibook.ui
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.saerling.omnibook.data.Author
 import com.saerling.omnibook.data.Network
+import com.saerling.omnibook.data.Picture
 import com.saerling.omnibook.data.Post
 
 /** Páginas que se abren encima de las pestañas: una publicación con sus comentarios, un perfil o Guardados. */
@@ -16,6 +17,8 @@ class PageNav(
     val post: (Post) -> Unit = {},
     val profile: (Author, Network) -> Unit = { _, _ -> },
     val saved: () -> Unit = {},
+    /** Visor de fotos a pantalla completa, empezando en la foto [start]. */
+    val image: (List<Picture>, Int) -> Unit = { _, _ -> },
 )
 
 val LocalPageNav = staticCompositionLocalOf { PageNav() }

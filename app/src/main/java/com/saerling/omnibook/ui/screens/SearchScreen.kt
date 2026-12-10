@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saerling.omnibook.data.Mixer
+import com.saerling.omnibook.data.Author
 import com.saerling.omnibook.data.Network
 import com.saerling.omnibook.data.Person
 import com.saerling.omnibook.data.Post
@@ -199,7 +200,9 @@ fun SearchScreen(state: AppState, actions: Actions, nav: Nav) {
     val showPeople = hasQ && (type == "top" || type == "people") && people.isNotEmpty()
     val showPosts = hasQ && (type == "top" || type == "posts") && posts.isNotEmpty()
     val showVideos = hasQ && (type == "top" || type == "videos") && vids.isNotEmpty()
-    val noResults = hasQ && !state.search.loading && (counts[type] ?: 0) == 0
+    val pages = com.saerling.omnibook.ui.LocalPageNav.current
+    val searching = hasQ && (state.search.loading || state.search.query.trim() != text.trim())
+    val noResults = hasQ && !searching && (counts[type] ?: 0) == 0
     val scope = Network.fromMono(net)?.label ?: "tus redes"
     val videoIds = remember(state.pools, state.settings, state.account) { state.videos().map { it.id }.toSet() }
 
@@ -294,7 +297,9 @@ fun SearchScreen(state: AppState, actions: Actions, nav: Nav) {
                         ) {
                             people.forEach { p ->
                                 PersonCard(p) {
-                                    p.url?.let { actions.openUrl(it) }
+                                    val n = p.networks.firstOrNull()
+                                    if (n != null) pages.profile(Author(p.name, p.handle, p.avatarColor, p.avatarUrl, p.id.takeIf { n.isApi }), n)
+                                    else p.url?.let { actions.openUrl(it) }
                                 }
                             }
                         }
@@ -305,7 +310,7 @@ fun SearchScreen(state: AppState, actions: Actions, nav: Nav) {
                 item(key = "posts-titulo") {
                     SectionTitle("Publicaciones", Modifier.padding(start = 18.dp, top = if (showPeople) 12.dp else 0.dp))
                 }
-                items(posts, key = { "r-" + it.id }) { p -> ResultCard(p, words) { actions.open(p) } }
+                items(posts, key = { "r-" + it.id }) { p -> ResultCard(p, words) { pages.post(p) } }
             }
             if (showVideos) {
                 item(key = "videos") {
@@ -316,7 +321,7 @@ fun SearchScreen(state: AppState, actions: Actions, nav: Nav) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     row.forEach { v ->
                                         VideoTile(v, Modifier.weight(1f)) {
-                                            if (v.id in videoIds) nav.openVideos(v.id) else actions.open(v)
+                                            if (v.id in videoIds) nav.openVideos(v.id) else pages.post(v)
                                         }
                                     }
                                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -324,6 +329,16 @@ fun SearchScreen(state: AppState, actions: Actions, nav: Nav) {
                             }
                         }
                     }
+                }
+            }
+            if (searching && (counts[type] ?: 0) == 0) {
+                item(key = "buscando") {
+                    Text(
+                        "Buscando “${text.trim()}”…",
+                        style = Ty.body.copy(color = Nord.Muted, fontSize = 14.sp, lineHeight = 20.sp),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 40.dp),
+                    )
                 }
             }
             if (noResults && visible.isNotEmpty()) {

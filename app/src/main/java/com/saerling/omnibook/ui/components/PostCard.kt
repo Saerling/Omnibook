@@ -36,6 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -171,11 +173,12 @@ private fun PostBody(
     pad: Dp,
     onVideo: (Post) -> Unit,
 ) {
+    val pages = LocalPageNav.current
     val m = post.media
     val text = if (compact) Ty.bodySmall else Ty.body
     when {
         post.network == Network.INSTAGRAM && m is Media.Images -> {
-            Sensitive(hidden, onReveal) { IgCarousel(m, Modifier.bleed(pad)) }
+            Sensitive(hidden, onReveal) { IgCarousel(m, Modifier.bleed(pad), { if (!post.liked) actions.toggleLike(post) }) }
             Text(
                 buildAnnotatedString {
                     withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = Nord.Snow)) { append(post.author.handle.removePrefix("@")) }
@@ -205,7 +208,7 @@ private fun PostBody(
                                 when {
                                     ytId != null -> inline = true
                                     m.playlist != null -> onVideo(post)
-                                    else -> actions.open(post)
+                                    else -> pages.post(post)
                                 }
                             },
                     ) {
@@ -253,9 +256,9 @@ private fun PostBody(
         else -> {
             if (post.text.isNotBlank()) Text(post.text, style = text)
             when (m) {
-                is Media.Images -> Sensitive(hidden, onReveal) { ImagesBlock(m, compact) }
+                is Media.Images -> Sensitive(hidden, onReveal) { ImagesBlock(m, compact) { if (!post.liked) actions.toggleLike(post) } }
                 is Media.Link -> LinkCard(m) { if (post.ref != null) actions.openUrl(m.url) else actions.open(post) }
-                is Media.Quote -> QuoteCard(m)
+                is Media.Quote -> QuoteCard(m) { pages.profile(m.author, post.network) }
                 else -> Unit
             }
         }
@@ -263,16 +266,18 @@ private fun PostBody(
 }
 
 @Composable
-private fun ImagesBlock(m: Media.Images, compact: Boolean) {
+private fun ImagesBlock(m: Media.Images, compact: Boolean, onDoubleTap: () -> Unit) {
     val items = m.items
+    val pages = LocalPageNav.current
+    fun Modifier.taps(i: Int) = this.pointerInput(m) { detectTapGestures(onTap = { pages.image(items, i) }, onDoubleTap = { onDoubleTap() }) }
     if (items.size == 1) {
         val p = items[0]
-        Pic(p, Modifier.padding(top = 10.dp).fillMaxWidth().aspectRatio(p.aspect.coerceIn(0.75f, 1.9f)).clip(RoundedCornerShape(14.dp)))
+        Pic(p, Modifier.padding(top = 10.dp).fillMaxWidth().aspectRatio(p.aspect.coerceIn(0.75f, 1.9f)).clip(RoundedCornerShape(14.dp)).taps(0))
     } else {
         Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val h = if (compact) 150.dp else 188.dp
-            items.forEach { p ->
-                Pic(p, Modifier.size(h * p.aspect.coerceIn(0.6f, 1.6f), h).clip(RoundedCornerShape(14.dp)))
+            items.forEachIndexed { i, p ->
+                Pic(p, Modifier.size(h * p.aspect.coerceIn(0.6f, 1.6f), h).clip(RoundedCornerShape(14.dp)).taps(i))
             }
         }
     }
@@ -280,11 +285,12 @@ private fun ImagesBlock(m: Media.Images, compact: Boolean) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun IgCarousel(m: Media.Images, modifier: Modifier) {
+private fun IgCarousel(m: Media.Images, modifier: Modifier, onDoubleTap: () -> Unit) {
     val pager = rememberPagerState { m.items.size }
+    val pages = LocalPageNav.current
     Column(modifier.padding(top = 4.dp)) {
         HorizontalPager(pager, Modifier.fillMaxWidth().aspectRatio(m.items.first().aspect.coerceIn(0.8f, 1.6f))) { page ->
-            Pic(m.items[page], Modifier.fillMaxSize())
+            Pic(m.items[page], Modifier.fillMaxSize().pointerInput(m) { detectTapGestures(onTap = { pages.image(m.items, page) }, onDoubleTap = { onDoubleTap() }) })
         }
         if (m.items.size > 1) {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.Center) {
@@ -328,9 +334,9 @@ private fun LinkCard(m: Media.Link, onClick: () -> Unit) {
 }
 
 @Composable
-private fun QuoteCard(m: Media.Quote) {
+private fun QuoteCard(m: Media.Quote, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(shape).border(1.dp, Nord.Line, shape).padding(10.dp)) {
+    Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(shape).border(1.dp, Nord.Line, shape).clickable(onClickLabel = "Ver perfil de ${m.author.name}", onClick = onClick).padding(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Avatar(m.author, 20.dp)
             Text(m.author.name, style = Ty.name.copy(fontSize = 13.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)

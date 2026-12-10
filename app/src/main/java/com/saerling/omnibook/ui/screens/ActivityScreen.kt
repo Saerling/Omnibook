@@ -196,10 +196,28 @@ private fun ActivityRow(
 ) {
     val single = item.actors.size < 2 || item.actorCount < 2
     val rowBg = if (isNew) lerp(Nord.Bg, Nord.Frost, 0.06f) else Nord.Bg
+    val pages = com.saerling.omnibook.ui.LocalPageNav.current
+    // Tocar la fila abre la publicación (si hay una) o el perfil de quien actuó.
+    val openRow: () -> Unit = {
+        val ref = item.replyTo
+        val a = item.actors.firstOrNull()
+        val n = item.network ?: com.saerling.omnibook.data.Network.BLUESKY
+        when {
+            ref != null && a != null -> pages.post(
+                com.saerling.omnibook.data.Post(
+                    id = "bs:" + ref.uri, network = n, author = a,
+                    text = item.quote ?: item.subjectText.orEmpty(), createdAt = item.createdAt, ref = ref,
+                    url = a.handle.removePrefix("@").let { h -> "https://bsky.app/profile/$h/post/${ref.uri.substringAfterLast('/')}" },
+                ),
+            )
+            a != null -> pages.profile(a, n)
+        }
+    }
     Box(
         Modifier
             .fillMaxWidth()
             .background(rowBg)
+            .clickable(onClickLabel = "Abrir", onClick = openRow)
             .bottomLine(),
     ) {
         if (isNew) {

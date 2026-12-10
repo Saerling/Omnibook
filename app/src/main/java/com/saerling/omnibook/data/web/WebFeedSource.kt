@@ -10,6 +10,7 @@ import com.saerling.omnibook.data.Author
 import com.saerling.omnibook.data.ProfileInfo
 import com.saerling.omnibook.data.ThreadNode
 import com.saerling.omnibook.data.SearchResult
+import com.saerling.omnibook.data.Person
 import com.saerling.omnibook.data.SocialSource
 
 /**
@@ -54,7 +55,26 @@ class WebFeedSource(override val network: Network, private val harvester: Harves
         return posts
     }
 
-    override suspend fun search(query: String): SearchResult = SearchResult()
+    override val expensiveSearch: Boolean get() = true
+
+    /** Busca en la web de la red (con tu sesión) y lee las publicaciones que devuelve. */
+    override suspend fun search(query: String): SearchResult {
+        val q = query.trim()
+        if (q.isEmpty()) return SearchResult()
+        val url = if (network == Network.INSTAGRAM) {
+            val tag = q.filter { it.isLetterOrDigit() }.lowercase()
+            if (tag.isEmpty()) return SearchResult()
+            "https://www.instagram.com/explore/tags/$tag/"
+        } else {
+            network.searchUrl(q)
+        }
+        val posts = runCatching { harvester.harvest(network, url, want = 20, maxMs = 14_000) }.getOrDefault(emptyList())
+        val words = q.lowercase().split(' ').filter { it.isNotBlank() }
+        val people = posts.map { it.author }.distinctBy { it.key }
+            .filter { a -> words.any { w -> a.name.lowercase().contains(w) || a.handle.lowercase().contains(w) } }
+            .map { a -> Person(network.mono + ":" + a.key, a.name, a.handle, a.avatarColor, a.avatarUrl, listOf(network), "", null) }
+        return SearchResult(people = people, posts = posts)
+    }
     override suspend fun activity(): List<ActivityItem> = emptyList()
 
     override suspend fun publish(text: String, images: List<ImageData>, replyTo: PostRef?): String =

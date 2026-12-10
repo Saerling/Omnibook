@@ -363,7 +363,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     // ---------- Búsqueda ----------
 
     override fun search(q: String) {
-        _state.update { it.copy(search = it.search.copy(query = q)) }
+        _state.update { it.copy(search = it.search.copy(query = q, loading = q.isNotBlank() && it.visible().isNotEmpty())) }
         searchJob?.cancel()
         if (q.isBlank()) {
             _state.update { it.copy(search = it.search.copy(loading = false, people = emptyList(), posts = emptyList())) }
@@ -381,9 +381,20 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             publishSearch(first, done = pricey.isEmpty())
             if (pricey.isEmpty()) return@launch
             delay(850)
-            val more = pricey.map { n -> async { runCatching { source(n).search(q) } } }.awaitAll()
-            more.mapNotNull { it.exceptionOrNull() }.firstOrNull()?.let { toast(friendly(it)) }
-            publishSearch(first + more.mapNotNull { it.getOrNull() }, done = true)
+            // Las webs (Threads, Instagram, X, TikTok) tardan más: cada red se muestra en cuanto llega.
+            val got = first.toMutableList()
+            var left = pricey.size
+            var firstError: Throwable? = null
+            pricey.map { n ->
+                launch {
+                    val r = runCatching { source(n).search(q) }
+                    r.getOrNull()?.let { got += it }
+                    if (n == Network.YOUTUBE) r.exceptionOrNull()?.let { if (firstError == null) firstError = it }
+                    left--
+                    publishSearch(got.toList(), done = left == 0)
+                }
+            }.joinAll()
+            firstError?.let { toast(friendly(it)) }
         }
     }
 

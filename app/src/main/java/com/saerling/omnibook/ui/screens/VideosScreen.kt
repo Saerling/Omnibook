@@ -100,6 +100,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun VideosScreen(state: AppState, actions: Actions, nav: Nav, startId: String?) {
+    val pages = com.saerling.omnibook.ui.LocalPageNav.current
     val all = remember(state.pools, state.settings, state.account, state.youtube) { state.videos() }
     var filter by rememberSaveable { mutableStateOf("all") }
     val firstFilter = remember { filter }
@@ -229,7 +230,7 @@ fun VideosScreen(state: AppState, actions: Actions, nav: Nav, startId: String?) 
                     if (current.liked) Nord.Red else Nord.Snow,
                 ) { actions.toggleLike(current) }
                 VideoAction(Ic.Reply, fmt(current.replies), "Comentarios", Nord.Snow) {
-                    if (current.ref != null) nav.openCompose(replyTarget(current)) else actions.open(current)
+                    pages.post(current)
                 }
                 VideoAction(
                     if (saved) Ic.BookmarkFilled else Ic.Bookmark,
