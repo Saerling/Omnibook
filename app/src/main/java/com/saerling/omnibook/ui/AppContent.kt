@@ -283,6 +283,7 @@ fun AppContent(
     BoxWithConstraints(Modifier.fillMaxSize().background(Nord.Bg)) {
         val wide = forceWide ?: (maxWidth >= 840.dp)
 
+        val top = pageStack.lastOrNull()
         Box(Modifier.fillMaxSize().backdropSource(backdrop, glassSource)) {
         AnimatedContent(
             targetState = tab,
@@ -302,7 +303,6 @@ fun AppContent(
             }
         }
 
-        val top = pageStack.lastOrNull()
         AnimatedContent(
             targetState = pageStack.size to top,
             transitionSpec = {
