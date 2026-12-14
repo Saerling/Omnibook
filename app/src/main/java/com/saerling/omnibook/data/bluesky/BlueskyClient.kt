@@ -154,8 +154,10 @@ class BlueskyClient(private val store: SessionStore) {
     suspend fun postThread(uri: String): JsonObject = call("app.bsky.feed.getPostThread", listOf("uri" to uri, "depth" to "4", "parentHeight" to "0"))
     suspend fun profileOf(actor: String): JsonObject = call("app.bsky.actor.getProfile", listOf("actor" to actor))
     suspend fun authorFeed(actor: String): JsonObject = call("app.bsky.feed.getAuthorFeed", listOf("actor" to actor, "limit" to "30", "filter" to "posts_no_replies"))
-    suspend fun timeline(): JsonObject = call("app.bsky.feed.getTimeline", listOf("limit" to "50"))
-    suspend fun feed(uri: String): JsonObject = call("app.bsky.feed.getFeed", listOf("feed" to uri, "limit" to "50"))
+    suspend fun timeline(cursor: String? = null): JsonObject =
+        call("app.bsky.feed.getTimeline", listOf("limit" to "50") + listOfNotNull(cursor?.let { "cursor" to it }))
+    suspend fun feed(uri: String, cursor: String? = null): JsonObject =
+        call("app.bsky.feed.getFeed", listOf("feed" to uri, "limit" to "50") + listOfNotNull(cursor?.let { "cursor" to it }))
     suspend fun preferences(): JsonObject = call("app.bsky.actor.getPreferences")
     suspend fun feedGenerators(uris: List<String>): JsonObject = call("app.bsky.feed.getFeedGenerators", uris.map { "feeds" to it })
     suspend fun searchPosts(q: String): JsonObject = call("app.bsky.feed.searchPosts", listOf("q" to q, "limit" to "25"))

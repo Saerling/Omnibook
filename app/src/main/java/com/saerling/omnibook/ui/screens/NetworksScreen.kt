@@ -61,6 +61,7 @@ import com.saerling.omnibook.ui.components.UnderlineTab
 import com.saerling.omnibook.ui.isConnected
 import com.saerling.omnibook.ui.isSaved
 import com.saerling.omnibook.ui.tabKey
+import com.saerling.omnibook.ui.loadingMore
 import com.saerling.omnibook.ui.theme.Ic
 import com.saerling.omnibook.ui.theme.Nord
 import com.saerling.omnibook.ui.theme.Ty
@@ -231,6 +232,8 @@ private fun NativeFeed(net: Network, state: AppState, actions: Actions, nav: Nav
     val key = tabKey(net, tabId)
     val posts = state.tabFeeds[key] ?: state.pools[net].orEmpty()
     val loadingTab = key in state.tabLoading
+    val listState = remember(key) { androidx.compose.foundation.lazy.LazyListState() }
+    EndReached(listState, key) { actions.loadMore(net, tabId) }
 
     Column(modifier.fillMaxWidth()) {
         Row(
@@ -259,6 +262,7 @@ private fun NativeFeed(net: Network, state: AppState, actions: Actions, nav: Nav
         ) {
             LazyColumn(
                 Modifier.fillMaxSize(),
+                state = listState,
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 128.dp + navBottom),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -276,6 +280,7 @@ private fun NativeFeed(net: Network, state: AppState, actions: Actions, nav: Nav
                         when {
                             loadingTab && posts.isEmpty() -> "Cargando ${net.label}…"
                             posts.isEmpty() -> "No hay publicaciones aquí."
+                            state.loadingMore(net, tabId) -> "Cargando más de ${net.label}…"
                             else -> "desliza hacia abajo para actualizar ${net.label}"
                         },
                         style = Ty.meta,

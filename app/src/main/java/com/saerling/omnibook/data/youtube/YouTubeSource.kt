@@ -58,7 +58,11 @@ class YouTubeSource(private val api: YouTubeClient) : SocialSource {
     @Volatile
     private var cacheAt = 0L
 
+    /** Siguiente página de subidas de cada canal (para cargar videos más viejos al bajar). */
+    private val pageTokens = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     override fun clearCache() {
+        pageTokens.clear()
         subscribed = emptyList()
         subscribedIds = emptySet()
         channelsAt = 0
@@ -97,13 +101,37 @@ class YouTubeSource(private val api: YouTubeClient) : SocialSource {
         }
         val subs = subscribedChannels().take(MAX_CHANNELS)
         val gate = Semaphore(8)
+        pageTokens.clear()
         val ids = subs.mapNotNull { it.uploads }.map { playlist ->
-            async { gate.withPermit { runCatching { api.playlistVideoIds(playlist, PER_CHANNEL) }.getOrDefault(emptyList()) } }
+            async { gate.withPermit { page(playlist, null) } }
         }.awaitAll().flatten()
         val posts = postsFor(ids)
         cache = posts
         cacheAt = System.currentTimeMillis()
         posts
+    }
+
+    private suspend fun page(playlist: String, token: String?): List<String> =
+        runCatching { api.playlistPage(playlist, PER_CHANNEL, token) }.getOrNull()?.let { (ids, next) ->
+            if (next != null) pageTokens[playlist] = next else pageTokens.remove(playlist)
+            ids
+        }.orEmpty()
+
+    /** Los videos anteriores de tus suscripciones (los 3 siguientes de cada canal). */
+    override suspend fun more(tabId: String?): List<Post> = coroutineScope {
+        if (api.keyOnly || pageTokens.isEmpty()) return@coroutineScope emptyList()
+        val gate = Semaphore(8)
+        val ids = pageTokens.entries.toList().map { (playlist, token) ->
+            async { gate.withPermit { page(playlist, token) } }
+        }.awaitAll().flatten()
+        val known = cache.mapTo(HashSet()) { it.id }
+        val fresh = postsFor(ids).filter { it.id !in known }
+        cache = (cache + fresh).sortedByDescending { it.createdAt }
+        when (tabId) {
+            SHORTS -> fresh.filter { it.video?.vertical == true }
+            LONG -> fresh.filter { it.video?.vertical != true }
+            else -> fresh
+        }
     }
 
     private suspend fun subscribedChannels(): List<YtChannel> {

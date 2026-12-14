@@ -72,6 +72,8 @@ class Harvester(private val context: Context) {
         url: String,
         want: Int = 40,
         maxMs: Long = 22_000,
+        /** Cuántas veces baja por la página buscando más (más = más publicaciones, más lento). */
+        maxScrolls: Int = 6,
         parse: (String) -> List<Post> = { WebParsers.parse(n, it) },
         /** Cada respuesta tal cual (para leer datos que no son publicaciones, como un perfil). */
         onBody: ((String) -> Unit)? = null,
@@ -145,7 +147,7 @@ class Harvester(private val context: Context) {
                 // Ya llegó algo y la página dejó de traer más: no hace falta esperar al límite.
                 if (finished && found.isNotEmpty() && t - lastNew > 3_500 && scrolls >= 2) break
                 if (t > maxMs) break
-                if (finished && t - lastScroll > 2_500 && scrolls < 6) {
+                if (finished && t - lastScroll > 2_500 && scrolls < maxScrolls) {
                     lastScroll = t
                     scrolls++
                     withContext(Dispatchers.Main) { view.evaluateJavascript(SCROLL, null) }

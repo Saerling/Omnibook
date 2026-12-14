@@ -210,3 +210,19 @@ fun NewFeedDialog(onDismiss: () -> Unit, onCreate: (String, List<String>) -> Uni
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Nord.Snow3) } },
     )
 }
+
+/**
+ * Avisa cuando la lista se acerca a su final (quedan unas 6 tarjetas): ahí se piden las
+ * publicaciones anteriores, como el scroll infinito de cada red.
+ */
+@androidx.compose.runtime.Composable
+fun EndReached(list: androidx.compose.foundation.lazy.LazyListState, key: Any?, onEnd: () -> Unit) {
+    val latest = androidx.compose.runtime.rememberUpdatedState(onEnd)
+    androidx.compose.runtime.LaunchedEffect(list, key) {
+        androidx.compose.runtime.snapshotFlow {
+            val info = list.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            info.totalItemsCount > 8 && last >= info.totalItemsCount - 6
+        }.collect { near -> if (near) latest.value() }
+    }
+}

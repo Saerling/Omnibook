@@ -194,6 +194,45 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         }
     }
 
+    override fun loadMore(n: Network?, tabId: String?) {
+        val key = if (n == null) HOME_MORE else tabKey(n, tabId)
+        val s = _state.value
+        if (key in s.moreLoading) return
+        if (n == null) {
+            val nets = s.visible().filter { it in s.settings.enabled && !s.pools[it].isNullOrEmpty() }
+            if (nets.isEmpty()) return
+            _state.update { it.copy(moreLoading = it.moreLoading + key) }
+            viewModelScope.launch {
+                nets.map { net ->
+                    launch {
+                        val got = runCatching { source(net).more(null) }.getOrNull().orEmpty()
+                        if (got.isNotEmpty()) _state.update { st -> st.copy(pools = st.pools + (net to appendNew(st.pools[net].orEmpty(), got))) }
+                    }
+                }.joinAll()
+                _state.update { it.copy(moreLoading = it.moreLoading - key) }
+            }
+            return
+        }
+        val current = s.tabFeeds[key] ?: s.pools[n].orEmpty()
+        if (current.isEmpty()) return
+        _state.update { it.copy(moreLoading = it.moreLoading + key) }
+        viewModelScope.launch {
+            val got = runCatching { source(n).more(tabId) }.getOrNull().orEmpty()
+            _state.update { st ->
+                val base = st.tabFeeds[key] ?: st.pools[n].orEmpty()
+                st.copy(
+                    moreLoading = st.moreLoading - key,
+                    tabFeeds = if (got.isEmpty()) st.tabFeeds else st.tabFeeds + (key to appendNew(base, got)),
+                )
+            }
+        }
+    }
+
+    private fun appendNew(have: List<Post>, got: List<Post>): List<Post> {
+        val ids = have.mapTo(HashSet()) { it.id }
+        return have + got.filter { ids.add(it.id) }
+    }
+
     /** La fuente de una red conectada; si se desconectó a mitad de camino, falla con un mensaje claro. */
     private fun source(n: Network) = c.source(n) ?: throw IllegalStateException("${n.label} no está conectada.")
 
@@ -908,5 +947,9 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         is NeedsLogin -> e.message ?: "Inicia sesión desde Redes."
         is IOException -> "Sin conexión a internet."
         else -> e.message ?: "Algo salió mal."
+    }
+
+    private companion object {
+        const val HOME_MORE = "todo|"
     }
 }

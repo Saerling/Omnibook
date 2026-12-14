@@ -58,6 +58,17 @@ class WebFeedSource(override val network: Network, private val harvester: Harves
         return posts
     }
 
+    /** Más del feed: la web se abre otra vez y baja más lejos. Solo vuelve lo que no tenías. */
+    override suspend fun more(tabId: String?): List<Post> {
+        val have = cache
+        if (have.isEmpty()) return emptyList()
+        val got = harvester.harvest(network, home, want = have.size + 30, maxMs = 30_000, maxScrolls = 14)
+        val known = have.mapTo(HashSet()) { it.id }
+        val fresh = got.filter { it.id !in known }
+        if (fresh.isNotEmpty()) cache = have + fresh
+        return fresh
+    }
+
     override val expensiveSearch: Boolean get() = true
 
     /** Busca en la web de la red (con tu sesión) y lee las publicaciones que devuelve. */

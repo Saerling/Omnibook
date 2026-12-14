@@ -10,6 +10,12 @@ interface SocialSource {
     val network: Network
     suspend fun tabs(): List<FeedTab>
     suspend fun feed(tabId: String?): List<Post>
+
+    /**
+     * Publicaciones más viejas que las ya cargadas en [tabId] (al llegar al final del feed, como
+     * en la app de cada red). Vacío quiere decir que no hay más.
+     */
+    suspend fun more(tabId: String?): List<Post> = emptyList()
     suspend fun search(query: String): SearchResult
     suspend fun activity(): List<ActivityItem>
 

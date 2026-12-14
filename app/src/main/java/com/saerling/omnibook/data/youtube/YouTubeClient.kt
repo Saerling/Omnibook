@@ -119,9 +119,15 @@ class YouTubeClient(private val auth: YouTubeAuth) {
     }
 
     /** Los últimos videos de una lista (la de subidas de un canal). */
-    suspend fun playlistVideoIds(playlistId: String, max: Int): List<String> =
-        call("GET", "playlistItems", listOf("part" to "contentDetails", "playlistId" to playlistId, "maxResults" to "$max", "fields" to "items/contentDetails/videoId"))
-            .arr("items")?.objs()?.mapNotNull { it.obj("contentDetails")?.str("videoId") }.orEmpty()
+    suspend fun playlistVideoIds(playlistId: String, max: Int): List<String> = playlistPage(playlistId, max, null).first
+
+    /** Una página de la lista y el token de la siguiente (para seguir bajando por videos más viejos). */
+    suspend fun playlistPage(playlistId: String, max: Int, pageToken: String?): Pair<List<String>, String?> {
+        val q = mutableListOf("part" to "contentDetails", "playlistId" to playlistId, "maxResults" to "$max", "fields" to "nextPageToken,items/contentDetails/videoId")
+        pageToken?.let { q += "pageToken" to it }
+        val o = call("GET", "playlistItems", q)
+        return o.arr("items")?.objs()?.mapNotNull { it.obj("contentDetails")?.str("videoId") }.orEmpty() to o.str("nextPageToken")
+    }
 
     /** Título, duración, estadísticas y proporción (vertical u horizontal) de hasta 50 videos por llamada. */
     suspend fun videos(ids: List<String>): List<JsonObject> = ids.distinct().chunked(50).flatMap { chunk ->

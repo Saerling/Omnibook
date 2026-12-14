@@ -44,8 +44,12 @@ class BlueskySource(private val api: BlueskyClient) : SocialSource {
     @Volatile
     private var tabsCache: List<FeedTab>? = null
 
+    /** Dónde sigue cada feed al bajar (Bluesky lo llama «cursor»). */
+    private val cursors = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     override fun clearCache() {
         tabsCache = null
+        cursors.clear()
     }
 
     override suspend fun tabs(): List<FeedTab> {
@@ -73,9 +77,20 @@ class BlueskySource(private val api: BlueskyClient) : SocialSource {
         return tabs
     }
 
-    override suspend fun feed(tabId: String?): List<Post> {
+    override suspend fun feed(tabId: String?): List<Post> = page(tabId, null)
+
+    override suspend fun more(tabId: String?): List<Post> {
+        val key = tabId ?: FOLLOWING
+        val c = cursors[key] ?: return emptyList()
+        return page(tabId, c)
+    }
+
+    private suspend fun page(tabId: String?, cursor: String?): List<Post> {
         val following = tabId == null || tabId == FOLLOWING
-        val o = if (following) api.timeline() else api.feed(tabId!!)
+        val key = tabId ?: FOLLOWING
+        val o = if (following) api.timeline(cursor) else api.feed(tabId!!, cursor)
+        val next = o.str("cursor")
+        if (next != null && next != cursor) cursors[key] = next else cursors.remove(key)
         return o.arr("feed")?.objs()?.mapNotNull { feedItem(it, following) }.orEmpty()
     }
 

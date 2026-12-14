@@ -63,6 +63,8 @@ data class AppState(
     val tabs: Map<Network, List<FeedTab>> = emptyMap(),
     val tabFeeds: Map<String, List<Post>> = emptyMap(),
     val tabLoading: Set<String> = emptySet(),
+    /** Listas que están trayendo publicaciones más viejas (al llegar al final). «todo» es Inicio. */
+    val moreLoading: Set<String> = emptySet(),
     val activity: List<ActivityItem> = emptyList(),
     val activityLoading: Boolean = false,
     val activityRead: Boolean = false,
@@ -94,6 +96,9 @@ fun AppState.totalUnread(): Int = visible().sumOf { unread(it) }
 fun AppState.hasNewActivity(): Boolean = !activityRead && activity.any { it.isNew }
 fun AppState.isSaved(p: Post): Boolean = p.id in settings.saved
 fun tabKey(n: Network, tabId: String?): String = "${n.mono}|${tabId ?: ""}"
+
+/** Si esa lista está trayendo publicaciones más viejas ([n] null: Inicio). */
+fun AppState.loadingMore(n: Network?, tabId: String?): Boolean = (if (n == null) "todo|" else tabKey(n, tabId)) in moreLoading
 
 /** Videos para la pestaña Videos: los de Bluesky y los Shorts de tus suscripciones de YouTube. */
 fun AppState.videos(): List<Post> = visible()
@@ -134,6 +139,9 @@ interface Actions {
     fun refresh() {}
     fun loadTabs(n: Network) {}
     fun loadTab(n: Network, tabId: String?, force: Boolean = false) {}
+
+    /** Al llegar al final de una lista: trae lo anterior. [n] null es el feed de Inicio (todas las redes). */
+    fun loadMore(n: Network?, tabId: String?) {}
     fun markSeen(n: Network) {}
     fun toggleLike(p: Post) {}
     fun toggleRepost(p: Post) {}

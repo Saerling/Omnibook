@@ -76,6 +76,7 @@ import com.saerling.omnibook.ui.theme.Ty
 import com.saerling.omnibook.ui.totalUnread
 import com.saerling.omnibook.ui.unread
 import com.saerling.omnibook.ui.visible
+import com.saerling.omnibook.ui.loadingMore
 
 /** Inicio: todas las redes mezcladas en un solo feed. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,6 +103,8 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
     var headerPx by remember { mutableIntStateOf(0) }
     val headerDp = with(LocalDensity.current) { headerPx.toDp() }
     val ptr = rememberPullToRefreshState()
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    EndReached(listState, sources to filter) { actions.loadMore(null, null) }
 
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
@@ -119,6 +122,7 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
         ) {
             LazyColumn(
                 Modifier.fillMaxSize().backdropSource(homeBackdrop),
+                state = listState,
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = headerDp + 10.dp, bottom = 128.dp + navBottom),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -164,7 +168,7 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
                         state.loading && feed.isEmpty() -> EmptyState("Cargando tus redes…", null) {}
                         feed.isEmpty() -> EmptyState("Nada por aquí con estos filtros.", null) {}
                         else -> Text(
-                            "estás al día · ${sources.size} de ${visible.size} redes",
+                            if (state.loadingMore(null, null)) "Cargando más…" else "estás al día · ${sources.size} de ${visible.size} redes",
                             style = Ty.meta,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
