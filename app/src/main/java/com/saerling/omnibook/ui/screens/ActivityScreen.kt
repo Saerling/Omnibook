@@ -157,6 +157,23 @@ fun ActivityScreen(state: AppState, actions: Actions, nav: Nav) {
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(top = 4.dp, bottom = 128.dp + navBottom),
             ) {
+                // Threads, Instagram y X no dejan leer sus notificaciones desde otras apps: se abren en su web, aquí mismo.
+                val webs = WebActivity.filter { (n, _) -> state.isConnected(n) }
+                if (webs.isNotEmpty()) {
+                    item(key = "webs") {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            webs.forEach { (n, url) ->
+                                Box(
+                                    Modifier.clip(RoundedCornerShape(19.dp)).background(Nord.Surface)
+                                        .clickable(role = Role.Button) { actions.openWebAt(n, url) }.padding(horizontal = 14.dp, vertical = 9.dp),
+                                ) { Text("Notificaciones de ${n.label}", style = Ty.label) }
+                            }
+                        }
+                    }
+                }
                 grouped.forEach { (title, list) ->
                     item(key = "seccion-$title") {
                         SectionTitle(title, Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 6.dp))
@@ -321,3 +338,9 @@ private fun ActivityRow(
         }
     }
 }
+
+private val WebActivity = listOf(
+    Network.THREADS to "https://www.threads.com/activity",
+    Network.INSTAGRAM to "https://www.instagram.com/notifications/",
+    Network.X to "https://x.com/notifications",
+)
