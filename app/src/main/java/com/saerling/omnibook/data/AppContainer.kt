@@ -19,6 +19,7 @@ class AppContainer(context: Context) {
     val sessions = SessionStore(app)
     val bluesky = BlueskyClient(sessions)
     val blueskySource = BlueskySource(bluesky)
+    val blueskyChat = com.saerling.omnibook.data.bluesky.BlueskyChat(bluesky)
     val youtubeStore = YouTubeStore(app)
     val youtubeAuth = YouTubeAuth(app)
     val youtube = YouTubeClient(youtubeAuth)

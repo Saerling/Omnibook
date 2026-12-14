@@ -89,6 +89,7 @@ object Ic {
     val Play by lazy { solid("reproducir", "M8 5l11 7-11 7z") }
     val Pause by lazy { solid("pausa", rectPath(6f, 5f, 4f, 14f, 1f), rectPath(14f, 5f, 4f, 14f, 1f)) }
     val User by lazy { line("cuenta", circlePath(12f, 8f, 3.5f), "M5 20a7 7 0 0 1 14 0") }
+    val Message by lazy { line("mensajes", "M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z", "M4.5 7.5l7.5 5.5 7.5-5.5") }
     val Trash by lazy { line("borrar", "M5 7h14", "M10 11v6M14 11v6", "M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12", "M9 7V5h6v2") }
     val Logout by lazy { line("salir", "M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3", "M10 17l5-5-5-5", "M15 12H4") }
     val Refresh by lazy { line("recargar", "M19.5 12a7.5 7.5 0 1 1-2.2-5.3", "M19.5 4.5v4h-4") }

@@ -11,12 +11,20 @@ sealed interface Page {
     data class Detail(val post: Post) : Page
     data class Profile(val author: Author, val network: Network) : Page
     data object Saved : Page
+
+    /** Mensajes directos de Bluesky. */
+    data object Inbox : Page
+    data class Chat(val with: Author, val convoId: String?) : Page
 }
 
 class PageNav(
     val post: (Post) -> Unit = {},
     val profile: (Author, Network) -> Unit = { _, _ -> },
     val saved: () -> Unit = {},
+    val inbox: () -> Unit = {},
+    val chat: (Author, String?) -> Unit = { _, _ -> },
+    /** Abre Publicar para citar esta publicación (Bluesky). */
+    val quote: (Post) -> Unit = {},
     /** Visor de fotos a pantalla completa, empezando en la foto [start]. */
     val image: (List<Picture>, Int) -> Unit = { _, _ -> },
     /** Busca algo (al tocar una etiqueta). */

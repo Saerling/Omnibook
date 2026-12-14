@@ -189,6 +189,13 @@ fun AppContent(
             post = { p -> if (p.network.isWeb && p.url != null && p.media == null && p.text.isBlank()) actions.open(p) else pageStack.add(Page.Detail(p)) },
             profile = { a, n -> pageStack.add(Page.Profile(a, n)) },
             saved = { pageStack.add(Page.Saved) },
+            inbox = { pageStack.add(Page.Inbox) },
+            chat = { a, id -> pageStack.add(Page.Chat(a, id)) },
+            quote = { p ->
+                publishArgs = Overlay.Publish("", com.saerling.omnibook.ui.screens.replyTarget(p).copy(quote = true))
+                publishKey++
+                publishOpen = true
+            },
         )
     }
 
@@ -324,6 +331,8 @@ fun AppContent(
                     is Page.Detail -> PostScreen(state, actions, nav, pg.post, back)
                     is Page.Profile -> ProfileScreen(state, actions, nav, pg.author, pg.network, back)
                     Page.Saved -> SavedScreen(state, actions, back)
+                    Page.Inbox -> com.saerling.omnibook.ui.screens.InboxScreen(state, actions, back)
+                    is Page.Chat -> com.saerling.omnibook.ui.screens.ChatScreen(state, actions, pg.with, pg.convoId, back)
                 }
             }
         }
@@ -340,7 +349,7 @@ fun AppContent(
         }
 
         AnimatedVisibility(
-            visible = !publishOpen && top !is Page.Detail && !(immersive && tab == Tab.VIDEOS && top == null),
+            visible = !publishOpen && top !is Page.Detail && top !is Page.Chat && !(immersive && tab == Tab.VIDEOS && top == null),
             modifier = Modifier.align(Alignment.BottomCenter),
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut() + slideOutVertically { it / 2 },

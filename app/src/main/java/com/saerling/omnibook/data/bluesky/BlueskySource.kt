@@ -139,6 +139,7 @@ class BlueskySource(private val api: BlueskyClient) : SocialSource {
             liked = viewer?.str("like") != null,
             reposted = viewer?.str("repost") != null,
             likeUri = viewer?.str("like"),
+            mine = a.str("did") != null && a.str("did") == api.session?.did,
             repostUri = viewer?.str("repost"),
             isReply = rec.obj("reply") != null,
             sensitive = labels.any { it in SENSITIVE },
@@ -289,7 +290,21 @@ class BlueskySource(private val api: BlueskyClient) : SocialSource {
         )
     }
 
-    override suspend fun publish(text: String, images: List<ImageData>, replyTo: PostRef?): String {
+    override suspend fun publish(text: String, images: List<ImageData>, replyTo: PostRef?): String = publish(text, images, replyTo, null)
+
+    /** Borra una publicación tuya. */
+    suspend fun delete(post: Post) {
+        val uri = post.ref?.uri ?: post.id.removePrefix("bs:")
+        api.deleteRecord("app.bsky.feed.post", uri.substringAfterLast('/'))
+    }
+
+    /** Silencia a alguien: deja de salir en tu feed y tus notificaciones (no se entera). */
+    suspend fun mute(did: String) {
+        api.muteActor(did)
+    }
+
+    /** Publica; con [quote], la primera parte cita esa publicación (como «Citar» en la app de Bluesky). */
+    suspend fun publish(text: String, images: List<ImageData>, replyTo: PostRef?, quote: PostRef?): String {
         val chunks = RichText.split(text, network.charLimit)
         val blobs = images.take(4).map { img ->
             val blob = api.uploadBlob(img.bytes, img.mime).obj("blob") ?: throw BlueskyException("No se pudo subir la imagen.")
@@ -308,8 +323,8 @@ class BlueskySource(private val api: BlueskyClient) : SocialSource {
                 put("createdAt", Instant.now().toString())
                 putJsonArray("langs") { add("es") }
                 if (facets.isNotEmpty()) put("facets", JsonArray(facets))
-                if (i == 0 && blobs.isNotEmpty()) {
-                    putJsonObject("embed") {
+                val pics = if (i == 0 && blobs.isNotEmpty()) {
+                    buildJsonObject {
                         put("\$type", "app.bsky.embed.images")
                         putJsonArray("images") {
                             blobs.forEach { (blob, alt) ->
@@ -320,6 +335,25 @@ class BlueskySource(private val api: BlueskyClient) : SocialSource {
                             }
                         }
                     }
+                } else {
+                    null
+                }
+                val quoted = if (i == 0 && quote != null) {
+                    buildJsonObject {
+                        put("\$type", "app.bsky.embed.record")
+                        putJsonObject("record") { put("uri", quote.uri); put("cid", quote.cid) }
+                    }
+                } else {
+                    null
+                }
+                when {
+                    pics != null && quoted != null -> putJsonObject("embed") {
+                        put("\$type", "app.bsky.embed.recordWithMedia")
+                        put("record", quoted)
+                        put("media", pics)
+                    }
+                    quoted != null -> put("embed", quoted)
+                    pics != null -> put("embed", pics)
                 }
                 if (r != null && pa != null) {
                     putJsonObject("reply") {

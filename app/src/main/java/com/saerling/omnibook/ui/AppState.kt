@@ -49,6 +49,25 @@ data class ThreadState(val postId: String? = null, val loading: Boolean = false,
 /** Perfil abierto. */
 data class ProfileState(val key: String? = null, val loading: Boolean = false, val info: ProfileInfo? = null, val error: String? = null)
 
+/** Mensajes directos de Bluesky: la lista de conversaciones. */
+data class InboxState(
+    val loading: Boolean = false,
+    val convos: List<com.saerling.omnibook.data.bluesky.Convo> = emptyList(),
+    val error: String? = null,
+)
+
+/** La conversación abierta (mensajes del más nuevo al más viejo). */
+data class ChatState(
+    val with: Author? = null,
+    val convoId: String? = null,
+    val loading: Boolean = false,
+    val messages: List<com.saerling.omnibook.data.bluesky.ChatMessage> = emptyList(),
+    val cursor: String? = null,
+    val loadingOlder: Boolean = false,
+    val sending: Boolean = false,
+    val error: String? = null,
+)
+
 data class AppState(
     val settings: MixSettings = MixSettings(),
     val account: BskyAccount? = null,
@@ -76,6 +95,8 @@ data class AppState(
     val update: UpdateState = UpdateState(),
     val thread: ThreadState = ThreadState(),
     val profile: ProfileState = ProfileState(),
+    val inbox: InboxState = InboxState(),
+    val chat: ChatState = ChatState(),
     /** Webs con sesión (TikTok siempre: muestra «Para ti» sin cuenta). */
     val webSessions: Set<Network> = emptySet(),
     /** Publicación o perfil para abrir en la web de su red, dentro de la app. */
@@ -113,7 +134,15 @@ enum class Tab(val label: String) { HOME("Inicio"), NETWORKS("Redes"), VIDEOS("V
 
 enum class Pref { DEDUPE, HIDE_REPOSTS, BLUR }
 
-data class ReplyTarget(val ref: PostRef?, val network: Network, val who: String, val text: String, val url: String? = null)
+data class ReplyTarget(
+    val ref: PostRef?,
+    val network: Network,
+    val who: String,
+    val text: String,
+    val url: String? = null,
+    /** Citar en vez de responder (Bluesky). */
+    val quote: Boolean = false,
+)
 
 data class PublishRequest(
     val text: String,
@@ -139,6 +168,19 @@ interface Actions {
     fun refresh() {}
     fun loadTabs(n: Network) {}
     fun loadTab(n: Network, tabId: String?, force: Boolean = false) {}
+
+    fun loadInbox() {}
+
+    /** Abre la web de una red dentro de la app, en esa dirección (por ejemplo sus mensajes). */
+    fun openWebAt(n: Network, url: String) {}
+
+    /** Abre la conversación con [with] ([convoId] si ya se conoce; si no, se busca o se crea). */
+    fun openChat(with: Author, convoId: String?) {}
+    fun refreshChat() {}
+    fun loadOlderChat() {}
+    fun sendChat(text: String) {}
+    fun deletePost(p: Post) {}
+    fun mute(a: Author, n: Network) {}
 
     /** Al llegar al final de una lista: trae lo anterior. [n] null es el feed de Inicio (todas las redes). */
     fun loadMore(n: Network?, tabId: String?) {}

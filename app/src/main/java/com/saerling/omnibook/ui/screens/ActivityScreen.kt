@@ -125,7 +125,17 @@ fun ActivityScreen(state: AppState, actions: Actions, nav: Nav) {
                 else -> "todo leído en Bluesky"
             },
             title = { TitleText("Actividad") },
-            actions = { IconBtn(Ic.CheckAll, "Marcar todo como leído", { actions.markActivityRead() }, iconSize = 22.dp) },
+            actions = {
+                if (state.isConnected(Network.BLUESKY)) {
+                    val pages = com.saerling.omnibook.ui.LocalPageNav.current
+                    val unreadDm = state.inbox.convos.sumOf { it.unread }
+                    Box {
+                        IconBtn(Ic.Message, if (unreadDm > 0) "Mensajes, $unreadDm sin leer" else "Mensajes", { pages.inbox() }, iconSize = 22.dp)
+                        if (unreadDm > 0) Box(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(8.dp).clip(CircleShape).background(Nord.Orange))
+                    }
+                }
+                IconBtn(Ic.CheckAll, "Marcar todo como leído", { actions.markActivityRead() }, iconSize = 22.dp)
+            },
         )
         Row(
             Modifier

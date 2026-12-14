@@ -105,6 +105,14 @@ fun ProfileScreen(state: AppState, actions: Actions, nav: Nav, author: Author, n
                             contentAlignment = Alignment.Center,
                         ) { Text("Abrir en ${network.label}", style = Ty.label) }
                     } else if (a.did != null) {
+                        if (network == Network.BLUESKY) {
+                            val pages = com.saerling.omnibook.ui.LocalPageNav.current
+                            Box(
+                                Modifier.padding(end = 8.dp).size(42.dp).clip(CircleShape).border(1.dp, Nord.Dim, CircleShape)
+                                    .clickable(role = Role.Button, onClickLabel = "Enviar mensaje") { pages.chat(a, null) },
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Ic.Message, "Enviar mensaje", tint = Nord.Snow, modifier = Modifier.size(19.dp)) }
+                        }
                         FollowPill(followed, { if (!followed) { followed = true; actions.follow(a, network) } })
                     }
                 }

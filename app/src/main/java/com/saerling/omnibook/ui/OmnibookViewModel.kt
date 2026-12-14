@@ -489,6 +489,145 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             val all = nets.map { n -> async { runCatching { source(n).activity() }.getOrNull().orEmpty() } }.awaitAll().flatten()
             _state.update { it.copy(activity = Mixer.groupActivity(all), activityLoading = false) }
         }
+        // Los mensajes van junto con la actividad (así se ve cuántos hay sin leer).
+        if (c.bluesky.session != null) loadInbox()
+    }
+
+    // ---------- Mensajes directos (Bluesky) ----------
+
+    override fun openWebAt(n: Network, url: String) = openInWeb(n, url)
+
+    override fun loadInbox() {
+        if (_state.value.inbox.loading) return
+        viewModelScope.launch {
+            _state.update { it.copy(inbox = it.inbox.copy(loading = true, error = null)) }
+            val r = runCatching { c.blueskyChat.convos() }
+            _state.update { s ->
+                s.copy(inbox = s.inbox.copy(loading = false, convos = r.getOrNull() ?: s.inbox.convos, error = r.exceptionOrNull()?.let { chatError(it) }))
+            }
+        }
+    }
+
+    override fun openChat(with: Author, convoId: String?) {
+        val cur = _state.value.chat
+        if (cur.with?.did == with.did && cur.convoId != null && (cur.loading || cur.messages.isNotEmpty())) return
+        _state.update { it.copy(chat = ChatState(with = with, convoId = convoId, loading = true)) }
+        viewModelScope.launch {
+            val r = runCatching {
+                val id = convoId ?: c.blueskyChat.convoWith(with.did ?: error("Esta cuenta no acepta mensajes."))?.id
+                    ?: error("No se pudo abrir la conversación.")
+                id to c.blueskyChat.messages(id)
+            }
+            _state.update { s ->
+                if (s.chat.with?.did != with.did) return@update s
+                r.fold(
+                    { (id, page) -> s.copy(chat = s.chat.copy(convoId = id, loading = false, messages = page.messages, cursor = page.cursor)) },
+                    { e -> s.copy(chat = s.chat.copy(loading = false, error = chatError(e))) },
+                )
+            }
+            r.getOrNull()?.first?.let { id ->
+                c.blueskyChat.markRead(id)
+                _state.update { s -> s.copy(inbox = s.inbox.copy(convos = s.inbox.convos.map { if (it.id == id) it.copy(unread = 0) else it })) }
+            }
+        }
+    }
+
+    /** Lo nuevo de la conversación abierta (se llama cada pocos segundos mientras está en pantalla). */
+    override fun refreshChat() {
+        val id = _state.value.chat.convoId ?: return
+        viewModelScope.launch {
+            val page = runCatching { c.blueskyChat.messages(id) }.getOrNull() ?: return@launch
+            var fresh = false
+            _state.update { s ->
+                if (s.chat.convoId != id) return@update s
+                val known = s.chat.messages.mapTo(HashSet()) { it.id }
+                val add = page.messages.filter { it.id !in known }
+                fresh = add.any { !it.mine }
+                if (add.isEmpty()) s else s.copy(chat = s.chat.copy(messages = (add + s.chat.messages).sortedByDescending { it.at }))
+            }
+            if (fresh) c.blueskyChat.markRead(id)
+        }
+    }
+
+    override fun loadOlderChat() {
+        val ch = _state.value.chat
+        val id = ch.convoId ?: return
+        val cursor = ch.cursor ?: return
+        if (ch.loadingOlder) return
+        _state.update { it.copy(chat = it.chat.copy(loadingOlder = true)) }
+        viewModelScope.launch {
+            val page = runCatching { c.blueskyChat.messages(id, cursor) }.getOrNull()
+            _state.update { s ->
+                if (s.chat.convoId != id) return@update s
+                val known = s.chat.messages.mapTo(HashSet()) { it.id }
+                s.copy(
+                    chat = s.chat.copy(
+                        loadingOlder = false,
+                        messages = s.chat.messages + page?.messages.orEmpty().filter { it.id !in known },
+                        cursor = page?.cursor,
+                    ),
+                )
+            }
+        }
+    }
+
+    override fun sendChat(text: String) {
+        val t = text.trim()
+        val id = _state.value.chat.convoId ?: return
+        if (t.isEmpty()) return
+        _state.update { it.copy(chat = it.chat.copy(sending = true, error = null)) }
+        viewModelScope.launch {
+            val r = runCatching { c.blueskyChat.send(id, t) }
+            _state.update { s ->
+                if (s.chat.convoId != id) return@update s
+                r.fold(
+                    { m -> s.copy(chat = s.chat.copy(sending = false, messages = listOf(m) + s.chat.messages)) },
+                    { e -> s.copy(chat = s.chat.copy(sending = false, error = chatError(e))) },
+                )
+            }
+        }
+    }
+
+    private fun chatError(e: Throwable): String {
+        val msg = e.message.orEmpty()
+        return when {
+            e is BlueskyException && (msg.contains("scope", true) || e.error == "InvalidToken") ->
+                "Tu contraseña de app no tiene acceso a mensajes. Crea otra en Bluesky marcando «Permitir acceso a tus mensajes directos» y vuelve a conectar."
+            else -> friendly(e)
+        }
+    }
+
+    // ---------- Borrar y silenciar (Bluesky) ----------
+
+    override fun deletePost(p: Post) {
+        if (p.network != Network.BLUESKY || !p.mine) return
+        viewModelScope.launch {
+            runCatching { c.blueskySource.delete(p) }
+                .onSuccess {
+                    _state.update { s ->
+                        fun List<Post>.sin() = filterNot { it.id == p.id }
+                        s.copy(pools = s.pools.mapValues { it.value.sin() }, tabFeeds = s.tabFeeds.mapValues { it.value.sin() })
+                    }
+                    toast("Publicación borrada")
+                }
+                .onFailure { e -> toast(friendly(e)) }
+        }
+    }
+
+    override fun mute(a: Author, n: Network) {
+        val did = a.did
+        if (n != Network.BLUESKY || did == null) return
+        viewModelScope.launch {
+            runCatching { c.blueskySource.mute(did) }
+                .onSuccess {
+                    _state.update { s ->
+                        fun List<Post>.sin() = filterNot { it.network == Network.BLUESKY && it.author.did == did }
+                        s.copy(pools = s.pools.mapValues { it.value.sin() }, tabFeeds = s.tabFeeds.mapValues { it.value.sin() })
+                    }
+                    toast("Silenciaste a ${a.name}")
+                }
+                .onFailure { e -> toast(friendly(e)) }
+        }
     }
 
     override fun markActivityRead() {
@@ -557,7 +696,12 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
                 onDone("Programado en $redes")
                 return@launch
             }
-            val results = c.publish(req.text, images, req.targets, req.reply?.ref)
+            val quote = req.reply?.takeIf { it.quote }?.ref
+            val results = if (quote != null) {
+                listOf(Network.BLUESKY to runCatching { c.blueskySource.publish(req.text, images, null, quote) })
+            } else {
+                c.publish(req.text, images, req.targets, req.reply?.ref)
+            }
             val failed = results.filter { it.second.isFailure }
             refresh()
             onDone(

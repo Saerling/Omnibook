@@ -156,6 +156,15 @@ private fun MoreMenu(post: Post, actions: Actions) {
                 open = false
                 pages.compose(listOfNotNull(post.url).joinToString("") { "\n\n$it" })
             })
+            if (post.network == Network.BLUESKY) {
+                if (post.ref != null) DropdownMenuItem(text = { Text("Citar") }, onClick = { open = false; pages.quote(post) })
+                val did = post.author.did
+                if (!post.mine && did != null) {
+                    DropdownMenuItem(text = { Text("Enviar mensaje a ${post.author.name}") }, onClick = { open = false; pages.chat(post.author, null) })
+                    DropdownMenuItem(text = { Text("Silenciar a ${post.author.name}") }, onClick = { open = false; actions.mute(post.author, post.network) })
+                }
+                if (post.mine) DropdownMenuItem(text = { Text("Borrar publicación", color = Nord.Red) }, onClick = { open = false; actions.deletePost(post) })
+            }
             DropdownMenuItem(text = { Text("Abrir en ${post.network.label}") }, onClick = { open = false; actions.open(post) })
             DropdownMenuItem(text = { Text("Compartir") }, onClick = { open = false; actions.share(post) })
             if (post.text.isNotBlank()) DropdownMenuItem(text = { Text("Copiar texto") }, onClick = {

@@ -243,7 +243,7 @@ fun ComposeScreen(
                     Text("Cancelar", style = Ty.label.copy(fontSize = 14.sp, color = Nord.Snow3))
                 }
                 Text(
-                    if (reply != null) "Responder" else "Nueva publicación",
+                    if (reply?.quote == true) "Citar" else if (reply != null) "Responder" else "Nueva publicación",
                     style = Ty.title.copy(fontSize = 16.sp),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
@@ -277,7 +277,7 @@ fun ComposeScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(Ic.Reply, null, tint = Nord.Frost, modifier = Modifier.size(14.dp))
-                            Text("Respondiendo a ${reply.who}", style = Ty.label.copy(fontSize = 12.5.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            Text(if (reply.quote) "Citando a ${reply.who}" else "Respondiendo a ${reply.who}", style = Ty.label.copy(fontSize = 12.5.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                             NetBadge(reply.network)
                         }
                         if (reply.text.isNotBlank()) {
@@ -312,7 +312,7 @@ fun ComposeScreen(
                                 Box {
                                     if (text.isEmpty()) {
                                         Text(
-                                            if (reply != null) "Escribe tu respuesta…" else "¿Qué quieres compartir?",
+                                            if (reply?.quote == true) "Añade tu comentario…" else if (reply != null) "Escribe tu respuesta…" else "¿Qué quieres compartir?",
                                             style = Ty.body.copy(color = Nord.Muted, fontSize = 16.sp, lineHeight = 24.sp),
                                         )
                                     }
@@ -389,7 +389,7 @@ fun ComposeScreen(
                     Text("$len car.", style = Ty.meta.copy(fontWeight = FontWeight.Medium))
                 }
 
-                SectionTitle(if (reply != null) "Responder en" else "Publicar en", Modifier.padding(start = 2.dp, top = 16.dp, bottom = 8.dp))
+                SectionTitle(if (reply?.quote == true) "Citar en" else if (reply != null) "Responder en" else "Publicar en", Modifier.padding(start = 2.dp, top = 16.dp, bottom = 8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     choices.chunked(3).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

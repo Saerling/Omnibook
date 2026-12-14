@@ -81,6 +81,7 @@ class BlueskyClient(private val store: SessionStore) {
         bytes: ByteArray? = null,
         mime: String? = null,
         post: Boolean = false,
+        proxy: String? = null,
     ): JsonObject {
         val url = buildString {
             append(base).append("/xrpc/").append(nsid)
@@ -91,6 +92,8 @@ class BlueskyClient(private val store: SessionStore) {
         }
         val rb = Request.Builder().url(url)
         if (token != null) rb.header("Authorization", "Bearer $token")
+        // Los mensajes directos los atiende el servicio de chat de Bluesky, a través de tu servidor.
+        if (proxy != null) rb.header("atproto-proxy", proxy)
         when {
             bytes != null -> rb.post(bytes.toRequestBody((mime ?: "application/octet-stream").toMediaType()))
             body != null -> rb.post(body.toString().toRequestBody(JSON_TYPE))
@@ -111,14 +114,15 @@ class BlueskyClient(private val store: SessionStore) {
         bytes: ByteArray? = null,
         mime: String? = null,
         post: Boolean = body != null || bytes != null,
+        proxy: String? = null,
     ): JsonObject = withContext(Dispatchers.IO) {
         val s = session ?: throw BlueskyException("Conecta tu cuenta de Bluesky.", 401, NO_SESSION)
         try {
-            raw(s.pds, nsid, s.accessJwt, query, body, bytes, mime, post)
+            raw(s.pds, nsid, s.accessJwt, query, body, bytes, mime, post, proxy)
         } catch (e: BlueskyException) {
-            if (e.error == "ExpiredToken" || (e.code == 401 && e.error != NO_SESSION)) {
+            if (e.error == "ExpiredToken" || (e.code == 401 && e.error != NO_SESSION && e.error != "InvalidToken")) {
                 val fresh = refresh(s)
-                raw(fresh.pds, nsid, fresh.accessJwt, query, body, bytes, mime, post)
+                raw(fresh.pds, nsid, fresh.accessJwt, query, body, bytes, mime, post, proxy)
             } else {
                 throw e
             }
@@ -183,11 +187,37 @@ class BlueskyClient(private val store: SessionStore) {
             put("rkey", rkey)
         })
 
+    // ---------- Mensajes directos (chat.bsky) ----------
+
+    suspend fun listConvos(cursor: String? = null): JsonObject =
+        call("chat.bsky.convo.listConvos", listOf("limit" to "50") + listOfNotNull(cursor?.let { "cursor" to it }), proxy = CHAT)
+
+    suspend fun getMessages(convoId: String, cursor: String? = null): JsonObject =
+        call("chat.bsky.convo.getMessages", listOf("convoId" to convoId, "limit" to "50") + listOfNotNull(cursor?.let { "cursor" to it }), proxy = CHAT)
+
+    suspend fun sendMessage(convoId: String, text: String): JsonObject =
+        call("chat.bsky.convo.sendMessage", body = buildJsonObject {
+            put("convoId", convoId)
+            put("message", buildJsonObject { put("text", text) })
+        }, proxy = CHAT)
+
+    suspend fun updateRead(convoId: String): JsonObject =
+        call("chat.bsky.convo.updateRead", body = buildJsonObject { put("convoId", convoId) }, proxy = CHAT)
+
+    suspend fun convoFor(did: String): JsonObject =
+        call("chat.bsky.convo.getConvoForMembers", listOf("members" to did), proxy = CHAT)
+
+    // ---------- Más de la app de Bluesky ----------
+
+    suspend fun muteActor(did: String): JsonObject =
+        call("app.bsky.graph.muteActor", body = buildJsonObject { put("actor", did) })
+
     suspend fun uploadBlob(bytes: ByteArray, mime: String): JsonObject =
         call("com.atproto.repo.uploadBlob", bytes = bytes, mime = mime)
 
     companion object {
         const val ENTRYWAY = "https://bsky.social"
+        private const val CHAT = "did:web:api.bsky.chat#bsky_chat"
         private const val NO_SESSION = "NoSession"
         private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
     }
