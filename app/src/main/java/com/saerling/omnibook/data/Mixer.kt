@@ -48,21 +48,76 @@ object Mixer {
     fun sameAuthor(a: Author, b: Author): Boolean =
         baseHandle(a.handle) == baseHandle(b.handle) || normalize(a.name) == normalize(b.name)
 
-    /** Si alguien publicó lo mismo en varias redes, queda una sola tarjeta con «también en». */
+    /** Lo que se compara de cada publicación, normalizado una sola vez (normalizar es lo caro). */
+    private class Keys(val handle: String, val name: String, val text: String, val words: Set<String>)
+
+    private fun keysOf(p: Post): Keys {
+        val text = normalize(p.text)
+        return Keys(baseHandle(p.author.handle), normalize(p.author.name), text, text.split(' ').filter { it.length > 2 }.toSet())
+    }
+
+    /** Igual que [similar], pero con los textos ya normalizados. */
+    private fun similarKeys(a: Keys, b: Keys): Boolean {
+        if (a.text.isEmpty() || b.text.isEmpty()) return false
+        if (a.text == b.text) return true
+        if (a.words.size < 5 || b.words.size < 5) return false
+        val (small, big) = if (a.words.size <= b.words.size) a.words to b.words else b.words to a.words
+        val common = small.count { it in big }.toDouble()
+        return common / (a.words.size + b.words.size - common) >= 0.8
+    }
+
+    /**
+     * Si alguien publicó lo mismo en varias redes, queda una sola tarjeta con «también en».
+     * Solo se comparan publicaciones del mismo autor (por usuario o por nombre): casi lineal
+     * en vez de comparar todas contra todas.
+     */
     fun dedupe(posts: List<Post>): List<Post> {
         val out = ArrayList<Post>(posts.size)
+        val outKeys = ArrayList<Keys>(posts.size)
+        val byHandle = HashMap<String, MutableList<Int>>()
+        val byName = HashMap<String, MutableList<Int>>()
         for (p in posts.sortedByDescending { it.likes + it.reposts * 2 }) {
-            val i = out.indexOfFirst { q ->
-                q.network != p.network && p.network !in q.alsoOn && sameAuthor(q.author, p.author) && similar(q.text, p.text)
+            val k = keysOf(p)
+            val a = byHandle[k.handle].orEmpty()
+            val b = byName[k.name].orEmpty()
+            var i = -1
+            var x = 0
+            var y = 0
+            // Recorre las dos listas (ya ordenadas) en orden, para quedarse con la primera que coincide.
+            while (x < a.size || y < b.size) {
+                val j = when {
+                    y >= b.size -> a[x++]
+                    x >= a.size -> b[y++]
+                    a[x] < b[y] -> a[x++]
+                    a[x] > b[y] -> b[y++]
+                    else -> { y++; a[x++] }
+                }
+                val q = out[j]
+                if (q.network != p.network && p.network !in q.alsoOn && similarKeys(outKeys[j], k)) {
+                    i = j
+                    break
+                }
             }
-            if (i >= 0) out[i] = out[i].copy(alsoOn = out[i].alsoOn + p.network) else out.add(p)
+            if (i >= 0) {
+                out[i] = out[i].copy(alsoOn = out[i].alsoOn + p.network)
+            } else {
+                val idx = out.size
+                out.add(p)
+                outKeys.add(k)
+                byHandle.getOrPut(k.handle) { ArrayList() }.add(idx)
+                byName.getOrPut(k.name) { ArrayList() }.add(idx)
+            }
         }
         return out
     }
 
-    fun matchesKeywords(p: Post, keywords: List<String>): Boolean {
+    fun matchesKeywords(p: Post, keywords: List<String>): Boolean =
+        matchesNormalized(p, keywords.map { normalize(it) }.filter { it.isNotEmpty() })
+
+    private fun matchesNormalized(p: Post, keys: List<String>): Boolean {
+        if (keys.isEmpty()) return false
         val t = normalize(p.text + " " + (p.title ?: "") + " " + p.author.name)
-        return keywords.any { k -> val nk = normalize(k); nk.isNotEmpty() && t.contains(nk) }
+        return keys.any { t.contains(it) }
     }
 
     fun mix(
@@ -77,7 +132,10 @@ object Mixer {
         all = when (filter) {
             FeedFilter.All -> all
             FeedFilter.Following -> all.filter { it.following }
-            is FeedFilter.Custom -> all.filter { matchesKeywords(it, filter.feed.keywords) }
+            is FeedFilter.Custom -> {
+                val keys = filter.feed.keywords.map { normalize(it) }.filter { it.isNotEmpty() }
+                all.filter { matchesNormalized(it, keys) }
+            }
         }
         if (s.dedupe) all = dedupe(all)
         return order(all, s, now)
@@ -86,7 +144,8 @@ object Mixer {
     fun order(posts: List<Post>, s: MixSettings, now: Long): List<Post> = when (s.order) {
         FeedOrder.CHRONO -> posts.sortedByDescending { it.createdAt }
         FeedOrder.BALANCED -> balanced(posts, s.weights)
-        FeedOrder.SMART -> posts.sortedByDescending { score(it, s, now) }
+        // Cada puntaje se calcula una vez (no en cada comparación del ordenamiento).
+        FeedOrder.SMART -> posts.map { it to score(it, s, now) }.sortedByDescending { it.second }.map { it.first }
     }
 
     /** Reparto ponderado suave: cada red aparece en proporción a su peso, sin rachas largas de una sola. */

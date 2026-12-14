@@ -1,5 +1,6 @@
 package com.saerling.omnibook.data.bluesky
 
+import com.saerling.omnibook.data.Http
 import com.saerling.omnibook.data.BskySession
 import com.saerling.omnibook.data.SessionStore
 import com.saerling.omnibook.data.arr
@@ -16,12 +17,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.URLEncoder
 import java.time.Instant
-import java.util.concurrent.TimeUnit
 
 class BlueskyException(message: String, val code: Int = 0, val error: String? = null) : Exception(message)
 
@@ -30,11 +29,7 @@ class BlueskyException(message: String, val code: Int = 0, val error: String? = 
  * contraseña de app, renueva el token solo y habla con el servidor (PDS) de la cuenta.
  */
 class BlueskyClient(private val store: SessionStore) {
-    private val http = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(40, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
-        .build()
+    private val http = Http.client
     private val json = Json { ignoreUnknownKeys = true }
     private val mutex = Mutex()
 

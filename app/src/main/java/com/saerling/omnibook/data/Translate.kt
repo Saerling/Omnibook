@@ -7,12 +7,18 @@ import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslatorOptions
 import kotlinx.coroutines.tasks.await
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 
 /** Traducción en el celular (ML Kit): la primera vez de cada idioma baja un modelo pequeño; después funciona sin internet. */
 object Translate {
-    private val langs = ConcurrentHashMap<String, String>()
-    private val done = ConcurrentHashMap<String, String>()
+    // Con tope: guardar el idioma de cada publicación vista, sin límite, crecía toda la sesión.
+    private val langs = lru<String, String>(600)
+    private val done = lru<String, String>(80)
+
+    private fun <K, V> lru(max: Int): MutableMap<K, V> = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<K, V>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > max
+        },
+    )
     private val identifier by lazy { LanguageIdentification.getClient() }
 
     /** Código del idioma del texto («en», «pt»…) o null si no se sabe. */

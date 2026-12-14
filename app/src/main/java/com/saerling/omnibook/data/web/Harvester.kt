@@ -7,6 +7,7 @@ import android.view.View
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewCompat
@@ -14,6 +15,7 @@ import androidx.webkit.WebViewFeature
 import com.saerling.omnibook.data.Network
 import com.saerling.omnibook.data.Post
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -99,6 +101,13 @@ class Harvester(private val context: Context) {
                         return s != "http" && s != "https"
                     }
 
+                    /**
+                     * Nadie ve esta página: videos, audio y tipografías no se descargan (los datos del
+                     * feed llegan igual). Ahorra datos, batería y memoria en cada lectura.
+                     */
+                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                        if (heavy(request.url.path.orEmpty())) EMPTY() else null
+
                     override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) view.evaluateJavascript(HOOK, null)
                     }
@@ -143,7 +152,9 @@ class Harvester(private val context: Context) {
                 if (finished && found.isEmpty() && t > 9_000 && looksLikeLogin(landed)) break
             }
         } finally {
-            withContext(Dispatchers.Main) {
+            // También si la búsqueda se canceló (escribiste otra cosa): si no, el WebView quedaba vivo
+            // cargando la web en segundo plano.
+            withContext(NonCancellable + Dispatchers.Main) {
                 view.stopLoading()
                 view.removeJavascriptInterface("OmnibookBridge")
                 view.destroy()
@@ -153,10 +164,20 @@ class Harvester(private val context: Context) {
         found.values.sortedByDescending { it.createdAt }
     }
 
+    private fun heavy(path: String): Boolean {
+        val p = path.lowercase()
+        return HEAVY.any { p.endsWith(it) }
+    }
+
     private fun looksLikeLogin(url: String): Boolean =
         listOf("/login", "/accounts/login", "/i/flow/login", "/signup").any { url.contains(it) }
 
     companion object {
+        private val HEAVY = listOf(".mp4", ".m4s", ".m4a", ".webm", ".mp3", ".aac", ".woff", ".woff2", ".ttf", ".otf")
+
+        @Suppress("FunctionName")
+        private fun EMPTY() = WebResourceResponse("text/plain", "utf-8", 204, "No Content", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+
         /** Copia de lo que la página recibe (feed) y se lo pasa a Omnibook. */
         private const val HOOK = """
 (function(){

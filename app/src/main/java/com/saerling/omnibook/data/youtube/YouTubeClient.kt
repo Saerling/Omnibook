@@ -1,5 +1,6 @@
 package com.saerling.omnibook.data.youtube
 
+import com.saerling.omnibook.data.Http
 import com.saerling.omnibook.data.arr
 import com.saerling.omnibook.data.obj
 import com.saerling.omnibook.data.objs
@@ -14,11 +15,9 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.URLEncoder
-import java.util.concurrent.TimeUnit
 
 class YouTubeException(message: String, val code: Int = 0, val reason: String? = null) : Exception(message)
 
@@ -36,10 +35,7 @@ class YouTubeClient(private val auth: YouTubeAuth) {
 
     val keyOnly: Boolean get() = apiKey != null
 
-    private val http = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(40, TimeUnit.SECONDS)
-        .build()
+    private val http = Http.client
     private val json = Json { ignoreUnknownKeys = true }
 
     private suspend fun call(
@@ -97,7 +93,7 @@ class YouTubeClient(private val auth: YouTubeAuth) {
 
     /** Tu canal (para mostrar tu nombre y foto en Mezcla). */
     suspend fun myChannel(): YtChannel? =
-        call("GET", "channels", listOf("part" to "snippet,contentDetails", "mine" to "true"))
+        call("GET", "channels", listOf("part" to "snippet,contentDetails", "mine" to "true", "fields" to CHANNEL_FIELDS))
             .arr("items")?.objs()?.firstOrNull()?.let { channelOf(it) }
 
     /** Tus suscripciones (hasta 500 canales). */
@@ -105,7 +101,7 @@ class YouTubeClient(private val auth: YouTubeAuth) {
         val out = ArrayList<String>()
         var page: String? = null
         for (i in 0 until 10) {
-            val q = mutableListOf("part" to "snippet", "mine" to "true", "maxResults" to "50")
+            val q = mutableListOf("part" to "snippet", "mine" to "true", "maxResults" to "50", "fields" to "nextPageToken,items/snippet/resourceId/channelId")
             page?.let { q += "pageToken" to it }
             val o = call("GET", "subscriptions", q)
             o.arr("items")?.objs()?.forEach { item ->
@@ -118,13 +114,13 @@ class YouTubeClient(private val auth: YouTubeAuth) {
 
     /** @handle, foto y lista de subidas de varios canales (50 por llamada). */
     suspend fun channels(ids: List<String>): List<YtChannel> = ids.distinct().chunked(50).flatMap { chunk ->
-        call("GET", "channels", listOf("part" to "snippet,contentDetails", "id" to chunk.joinToString(","), "maxResults" to "50"))
+        call("GET", "channels", listOf("part" to "snippet,contentDetails", "id" to chunk.joinToString(","), "maxResults" to "50", "fields" to CHANNEL_FIELDS))
             .arr("items")?.objs()?.map { channelOf(it) }.orEmpty()
     }
 
     /** Los últimos videos de una lista (la de subidas de un canal). */
     suspend fun playlistVideoIds(playlistId: String, max: Int): List<String> =
-        call("GET", "playlistItems", listOf("part" to "contentDetails", "playlistId" to playlistId, "maxResults" to "$max"))
+        call("GET", "playlistItems", listOf("part" to "contentDetails", "playlistId" to playlistId, "maxResults" to "$max", "fields" to "items/contentDetails/videoId"))
             .arr("items")?.objs()?.mapNotNull { it.obj("contentDetails")?.str("videoId") }.orEmpty()
 
     /** Título, duración, estadísticas y proporción (vertical u horizontal) de hasta 50 videos por llamada. */
@@ -137,13 +133,14 @@ class YouTubeClient(private val auth: YouTubeAuth) {
                 "id" to chunk.joinToString(","),
                 "maxHeight" to "1000",
                 "maxWidth" to "1000",
+                "fields" to VIDEO_FIELDS,
             ),
         ).arr("items")?.objs().orEmpty()
     }
 
     /** Cuáles de estos videos ya tienen tu me gusta. */
     suspend fun ratings(ids: List<String>): Map<String, String> = ids.distinct().chunked(50).flatMap { chunk ->
-        call("GET", "videos/getRating", listOf("id" to chunk.joinToString(",")))
+        call("GET", "videos/getRating", listOf("id" to chunk.joinToString(","), "fields" to "items(videoId,rating)"))
             .arr("items")?.objs()?.mapNotNull { o -> o.str("videoId")?.let { it to (o.str("rating") ?: "none") } }.orEmpty()
     }.toMap()
 
@@ -153,7 +150,7 @@ class YouTubeClient(private val auth: YouTubeAuth) {
 
     /** Los videos más vistos ahora en un país (el feed cuando solo hay clave de API). */
     suspend fun popular(region: String = "CO"): List<String> =
-        call("GET", "videos", listOf("part" to "id", "chart" to "mostPopular", "regionCode" to region, "maxResults" to "50"))
+        call("GET", "videos", listOf("part" to "id", "chart" to "mostPopular", "regionCode" to region, "maxResults" to "50", "fields" to "items/id"))
             .arr("items")?.objs()?.mapNotNull { it.str("id") }.orEmpty()
 
     suspend fun commentThreads(videoId: String): JsonObject =
@@ -218,6 +215,15 @@ class YouTubeClient(private val auth: YouTubeAuth) {
 
     companion object {
         private const val BASE = "https://www.googleapis.com/youtube/v3/"
+
+        /**
+         * Solo los campos que Omnibook usa: YouTube deja de mandar descripciones, etiquetas y
+         * traducciones de cada video (la respuesta pesa una fracción; la cuota es la misma).
+         */
+        private const val VIDEO_FIELDS =
+            "items(id,snippet(title,channelId,channelTitle,publishedAt,liveBroadcastContent,thumbnails)," +
+                "contentDetails/duration,statistics(viewCount,likeCount,commentCount),player(embedWidth,embedHeight))"
+        private const val CHANNEL_FIELDS = "items(id,snippet(title,customUrl,thumbnails),contentDetails/relatedPlaylists/uploads)"
         private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
 
         /** La mejor miniatura disponible de un snippet. */

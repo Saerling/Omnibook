@@ -51,10 +51,10 @@ class WebFeedSource(override val network: Network, private val harvester: Harves
     override suspend fun feed(tabId: String?): List<Post> {
         if (tabId != null && cache.isNotEmpty() && System.currentTimeMillis() - cacheAt < CACHE_MS) return cache
         val posts = harvester.harvest(network, home)
-        if (posts.isNotEmpty()) {
-            cache = posts
-            cacheAt = System.currentTimeMillis()
-        }
+        // Una lectura que no trajo nada (web lenta, app en segundo plano) no borra lo que ya tenías.
+        if (posts.isEmpty()) return cache
+        cache = posts
+        cacheAt = System.currentTimeMillis()
         return posts
     }
 

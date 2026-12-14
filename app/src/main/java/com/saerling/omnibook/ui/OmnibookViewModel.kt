@@ -65,6 +65,8 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         watchInstall()
         startupUpdateCheck()
         viewModelScope.launch {
+            // El feed de la última vez se lee mientras se restauran las cuentas: se ve al instante.
+            val cached = async { c.feedCache.load() }
             val first = c.settings.flow.first()
             _state.update { it.copy(settings = first) }
             if (c.bluesky.restore() != null) loadAccount()
@@ -74,6 +76,9 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
                 c.youtubeConnected = true
                 _state.update { it.copy(youtube = yt) }
             }
+            val nets = _state.value.visible().toSet()
+            val saved = cached.await().filterKeys { it in nets }
+            if (saved.isNotEmpty()) _state.update { s -> s.copy(pools = saved + s.pools) }
             refresh()
             loadActivity()
             c.settings.flow.drop(1).collect { s -> _state.update { it.copy(settings = s) } }
@@ -115,9 +120,22 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         val r = runCatching { source(n).feed(null) }
         _state.update { s ->
             s.copy(
-                pools = r.getOrNull()?.let { s.pools + (n to it) } ?: s.pools,
+                // Si llega vacío (o falla), se queda lo que ya había en pantalla.
+                pools = r.getOrNull()?.takeIf { it.isNotEmpty() || s.pools[n].isNullOrEmpty() }?.let { s.pools + (n to it) } ?: s.pools,
                 errors = r.exceptionOrNull()?.let { e -> s.errors + (n to friendly(e)) } ?: (s.errors - n),
             )
+        }
+        if (r.isSuccess) saveFeedSoon()
+    }
+
+    private var saveJob: Job? = null
+
+    /** Guarda el feed unos segundos después de la última red que llegó (una escritura, no seis). */
+    private fun saveFeedSoon() {
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch {
+            delay(4_000)
+            c.feedCache.save(_state.value.pools)
         }
     }
 

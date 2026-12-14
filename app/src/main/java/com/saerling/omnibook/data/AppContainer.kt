@@ -24,6 +24,7 @@ class AppContainer(context: Context) {
     val youtube = YouTubeClient(youtubeAuth)
     val youtubeSource = YouTubeSource(youtube)
     val updater = Updater(app)
+    val feedCache = FeedCache(app)
     val harvester = Harvester(app)
     val webSources: Map<Network, WebFeedSource> = Network.webs.associateWith { WebFeedSource(it, harvester) }
 

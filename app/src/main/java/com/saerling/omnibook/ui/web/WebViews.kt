@@ -106,6 +106,30 @@ class WebViews(private val context: Context) {
 
     fun resumeVisible() = owners.keys.forEach { views[it]?.onResume() }
 
+    private var timersPaused = false
+
+    /**
+     * App en segundo plano: se congelan los temporizadores de JavaScript de todas las webs
+     * (X, Instagram, TikTok y Threads siguen consultando novedades si no). Ahorra batería y datos.
+     */
+    fun sleep() {
+        val v = views.values.firstOrNull() ?: return
+        v.pauseTimers()
+        timersPaused = true
+    }
+
+    fun wake() {
+        if (!timersPaused) return
+        timersPaused = false
+        val v = views.values.firstOrNull()
+        if (v != null) {
+            v.resumeTimers()
+        } else {
+            // Los temporizadores son de todo el proceso: sin web abierta, se reanudan con una temporal.
+            runCatching { WebView(context).apply { resumeTimers(); destroy() } }
+        }
+    }
+
     /** Pantalla completa pedida desde otro WebView (el reproductor de YouTube). */
     fun showFullscreen(view: View, callback: WebChromeClient.CustomViewCallback) {
         fullscreenCallback?.onCustomViewHidden()
@@ -166,6 +190,9 @@ class WebViews(private val context: Context) {
     }
 
     fun destroy() {
+        // Que la próxima pantalla (o el reproductor de YouTube) no herede los temporizadores congelados.
+        if (timersPaused) views.values.firstOrNull()?.resumeTimers()
+        timersPaused = false
         views.values.forEach { v ->
             (v.parent as? ViewGroup)?.removeView(v)
             v.destroy()

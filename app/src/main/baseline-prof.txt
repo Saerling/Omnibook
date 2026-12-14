@@ -1,0 +1,4 @@
+# Perfil de arranque de Omnibook: Android compila de antemano (AOT) todo el código de la app
+# en vez de interpretarlo las primeras veces. Se instala con androidx.profileinstaller.
+HSPLcom/saerling/omnibook/**->**(**)**
+Lcom/saerling/omnibook/**;

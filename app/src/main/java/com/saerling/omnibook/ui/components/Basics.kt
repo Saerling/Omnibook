@@ -99,10 +99,17 @@ fun InitialAvatar(initial: String, color: Long, url: String?, size: Dp, modifier
             style = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.39f).sp, color = Nord.Snow),
         )
         if (url != null) {
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+            val src = if (size <= 64.dp) smallAvatar(url) else url
+            AsyncImage(model = src, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
         }
     }
 }
+
+/**
+ * Bluesky manda la foto de perfil grande (1000 px) aunque se vea de 40: para las chicas se pide
+ * la miniatura de su CDN. Menos datos, menos memoria y el feed carga antes.
+ */
+fun smallAvatar(url: String): String = url.replace("/img/avatar/plain/", "/img/avatar_thumbnail/plain/")
 
 @Composable
 fun Avatar(a: Author, size: Dp, modifier: Modifier = Modifier) {

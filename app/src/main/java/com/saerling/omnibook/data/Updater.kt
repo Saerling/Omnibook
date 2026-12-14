@@ -19,7 +19,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -53,8 +52,7 @@ class UpdateException(message: String) : Exception(message)
  * En Android 12 o más nuevo la app se actualiza sin preguntar (después de permitirle instalar apps).
  */
 class Updater(private val context: Context) {
-    private val http = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
+    private val http = Http.client.newBuilder()
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
     private val prefs = context.getSharedPreferences("actualizaciones", Context.MODE_PRIVATE)
