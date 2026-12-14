@@ -21,6 +21,14 @@ import kotlin.random.Random
 class RendimientoTest {
     private val now = 1_765_000_000_000L
 
+    /** Las cifras quedan junto a las capturas (rama «capturas»), para compararlas entre versiones. */
+    private fun anotar(linea: String) {
+        println(linea)
+        val f = java.io.File("build/capturas/rendimiento.txt")
+        f.parentFile?.mkdirs()
+        f.appendText(linea + "\n")
+    }
+
     /** Un feed realista: 6 redes, ~600 publicaciones, autores que publican lo mismo en varias. */
     private fun feedGrande(): Map<Network, List<Post>> {
         val r = Random(7)
@@ -57,7 +65,7 @@ class RendimientoTest {
         val t1 = System.nanoTime()
         val ahora = Mixer.dedupe(all)
         val t2 = System.nanoTime()
-        println("RENDIMIENTO unir repetidos (${all.size} publicaciones): antes ${(t1 - t0) / 1_000_000} ms, ahora ${(t2 - t1) / 1_000_000} ms")
+        anotar("Unir repetidos (${all.size} publicaciones): antes ${(t1 - t0) / 1_000_000} ms, ahora ${(t2 - t1) / 1_000_000} ms")
         assertEquals(antes, ahora)
     }
 
@@ -68,7 +76,7 @@ class RendimientoTest {
         repeat(3) { Mixer.mix(pools, s, Network.entries.toSet(), FeedFilter.All, now) }
         val t0 = System.nanoTime()
         val feed = Mixer.mix(pools, s, Network.entries.toSet(), FeedFilter.All, now)
-        println("RENDIMIENTO mezcla completa (${pools.values.sumOf { it.size }} publicaciones): ${(System.nanoTime() - t0) / 1_000_000} ms")
+        anotar("Mezcla completa (${pools.values.sumOf { it.size }} publicaciones): ${(System.nanoTime() - t0) / 1_000_000} ms")
         assertTrue(feed.isNotEmpty())
     }
 
@@ -92,6 +100,19 @@ class RendimientoTest {
         val q = Post("x:1", Network.X, Author("C", "@c"), "cita", now, media = Media.Quote(Author("D", "@d"), "texto"))
         val pools = mapOf(Network.BLUESKY to listOf(p), Network.YOUTUBE to listOf(v), Network.THREADS to listOf(l), Network.X to listOf(q))
         assertEquals(pools, FeedCache.decode(FeedCache.encode(pools)))
+    }
+
+    @Test
+    fun guardarYLeerElFeedEsRapido() {
+        val pools = feedGrande()
+        repeat(3) { FeedCache.decode(FeedCache.encode(pools)) }
+        val t0 = System.nanoTime()
+        val json = FeedCache.encode(pools)
+        val t1 = System.nanoTime()
+        val back = FeedCache.decode(json)
+        val t2 = System.nanoTime()
+        anotar("Feed guardado: ${back.values.sumOf { it.size }} publicaciones, ${json.length / 1024} KB, escribir ${(t1 - t0) / 1_000_000} ms, leer ${(t2 - t1) / 1_000_000} ms")
+        assertEquals(Network.entries.size, back.size)
     }
 
     @Test

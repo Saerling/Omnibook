@@ -63,7 +63,8 @@ class NeedsLogin(n: Network) : Exception("Inicia sesión en ${n.label} desde Red
  * las respuestas que la propia página pide (no hay API pública: es lo mismo que ves en su web).
  */
 class Harvester(private val context: Context) {
-    private val gate = Semaphore(3)
+    // Dos webs escondidas a la vez como mucho: cada una usa el hilo de la pantalla y la batería.
+    private val gate = Semaphore(2)
 
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
     suspend fun harvest(
