@@ -48,12 +48,12 @@ fun ImageViewer(items: List<Picture>, start: Int, onClose: () -> Unit) {
         }
         if (chrome) {
             Box(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp).clip(CircleShape).background(Color(0x99000000))) {
-                IconBtn(Ic.Close, "Cerrar", onClose, tint = Nord.Snow, iconSize = 20.dp)
+                IconBtn(Ic.Close, "Cerrar", onClose, tint = Nord.OnMedia, iconSize = 20.dp)
             }
             if (items.size > 1) {
                 Text(
                     "${pager.currentPage + 1} / ${items.size}",
-                    style = Ty.meta.copy(color = Nord.Snow),
+                    style = Ty.meta.copy(color = Nord.OnMedia),
                     modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp)
                         .clip(RoundedCornerShape(10.dp)).background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 6.dp),
                 )
@@ -62,7 +62,7 @@ fun ImageViewer(items: List<Picture>, start: Int, onClose: () -> Unit) {
             if (alt.isNotBlank() && alt != "Publicación") {
                 Text(
                     alt,
-                    style = Ty.bodySmall.copy(color = Nord.Snow),
+                    style = Ty.bodySmall.copy(color = Nord.OnMedia),
                     maxLines = 3,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(20.dp).padding(bottom = 24.dp)
                         .clip(RoundedCornerShape(12.dp)).background(Color(0x99000000)).padding(12.dp),

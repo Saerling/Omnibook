@@ -95,7 +95,7 @@ private fun fold(s: String): String {
     return sb.toString()
 }
 
-private val Highlight = SpanStyle(background = Color(0x4288C0D0), color = Nord.Snow)
+private val Highlight: SpanStyle get() = SpanStyle(background = Nord.Frost.copy(alpha = 0.22f), color = Nord.Snow)
 
 /** Resalta las palabras buscadas aunque el texto tenga tildes («diseño» coincide con «diseno»). */
 fun highlight(text: String, words: List<String>): AnnotatedString {
@@ -138,7 +138,7 @@ fun SearchField(
     height: Dp = 50.dp,
     radius: Dp = 16.dp,
     background: Color = Nord.Surface,
-    border: Color = Color(0x8C88C0D0),
+    border: Color = Nord.Frost.copy(alpha = 0.55f),
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(radius)

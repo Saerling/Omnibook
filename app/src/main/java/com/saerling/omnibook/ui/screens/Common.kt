@@ -78,7 +78,7 @@ fun SourceChip(n: Network, count: Int, on: Boolean, onToggle: () -> Unit) {
             Modifier
                 .height(30.dp)
                 .clip(shape)
-                .background(Nord.Surface)
+                .background(Nord.Raised.copy(alpha = 0.7f))
                 .border(1.dp, Nord.Hairline, shape)
                 .padding(start = 5.dp, end = 9.dp),
             verticalAlignment = Alignment.CenterVertically,

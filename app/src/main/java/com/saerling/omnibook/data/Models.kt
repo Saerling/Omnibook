@@ -250,7 +250,15 @@ data class MixSettings(
     val savedItems: List<SavedItem> = emptyList(),
     val collections: List<String> = listOf("Leer luego"),
     val affinity: Map<String, Int> = emptyMap(),
+    /** Claro, oscuro o lo que diga el sistema. */
+    val theme: ThemeMode = ThemeMode.SYSTEM,
+    /** Cuánto se nota el cristal líquido de las barras y botones flotantes. */
+    val glass: GlassLevel = GlassLevel.NORMAL,
 )
+
+enum class ThemeMode(val label: String) { LIGHT("Claro"), DARK("Oscuro"), SYSTEM("Sistema") }
+
+enum class GlassLevel(val label: String) { OFF("Sin cristal"), SUBTLE("Sutil"), NORMAL("Normal"), STRONG("Intenso") }
 
 private val AvatarColors = longArrayOf(0xFF6B5A45, 0xFF5E4B5C, 0xFF4E5E4A, 0xFF7A5446, 0xFF5A5F3E, 0xFF4A463F)
 

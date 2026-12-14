@@ -1,6 +1,6 @@
 # Omnibook
 
-Todas tus redes en una sola app para Android: un feed mezclado, cada red por separado, un reproductor de videos verticales, búsqueda en todas a la vez, la actividad junta y una hoja para publicar en varias redes con un solo texto. Estética grafito tibio con acento arena y dock flotante tipo macOS. Cada publicación se abre dentro de la app con sus comentarios en hilo, y puedes guardar lo que quieras en colecciones (Guardados) y ver el perfil de cada autor.
+Todas tus redes en una sola app para Android: un feed mezclado, cada red por separado, un reproductor de videos verticales, búsqueda en todas a la vez, la actividad junta y una hoja para publicar en varias redes con un solo texto. Estética papel y tinta (modo claro, oscuro o el del sistema) con un solo acento arcilla, títulos en Instrument Serif y cristal líquido en el dock, el botón de publicar, el encabezado de Inicio y los avisos: desenfoca lo que pasa por debajo y lo dobla en los bordes como una lente (Android 12 en adelante; la lente, Android 13). Se ajusta en **Mezcla → Apariencia**. Cada publicación se abre dentro de la app con sus comentarios en hilo, y puedes guardar lo que quieras en colecciones (Guardados) y ver el perfil de cada autor.
 
 Todo lo que ves es real: no hay contenido de ejemplo. Los datos inventados solo existen en las pruebas (`app/src/test`).
 

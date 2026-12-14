@@ -373,9 +373,9 @@ private fun Sensitive(hidden: Boolean, onReveal: () -> Unit, content: @Composabl
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Icon(Ic.Info, null, tint = Nord.Snow3, modifier = Modifier.size(20.dp))
-                Text("Contenido sensible", style = Ty.label.copy(color = Nord.Snow), modifier = Modifier.padding(top = 6.dp))
-                Text("toca para ver", style = Ty.meta)
+                Icon(Ic.Info, null, tint = Nord.OnMedia, modifier = Modifier.size(20.dp))
+                Text("Contenido sensible", style = Ty.label.copy(color = Nord.OnMedia), modifier = Modifier.padding(top = 6.dp))
+                Text("toca para ver", style = Ty.meta.copy(color = Nord.OnMedia.copy(alpha = 0.75f)))
             }
         }
     }

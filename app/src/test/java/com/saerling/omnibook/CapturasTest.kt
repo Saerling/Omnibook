@@ -64,6 +64,10 @@ class CapturasTest {
 
     @Test fun inicio() = capturar("01-inicio") { AppContent(state, NoActions) }
 
+    @Test fun inicioOscuro() = capturar("01b-inicio-oscuro") {
+        AppContent(state.copy(settings = state.settings.copy(theme = com.saerling.omnibook.data.ThemeMode.DARK)), NoActions)
+    }
+
     /** La primera vez, sin ninguna cuenta conectada. */
     private fun conHilo(): AppState {
         val p = state.pools.getValue(Network.BLUESKY).first { it.media != null }

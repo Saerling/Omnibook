@@ -159,6 +159,8 @@ interface Actions {
     fun setWeight(n: Network, w: Int) {}
     fun setEnabled(n: Network, on: Boolean) {}
     fun setOrder(o: FeedOrder) {}
+    fun setTheme(t: com.saerling.omnibook.data.ThemeMode) {}
+    fun setGlass(g: com.saerling.omnibook.data.GlassLevel) {}
     fun setPref(p: Pref, on: Boolean) {}
     fun addCustomFeed(name: String, keywords: List<String>) {}
     fun removeCustomFeed(id: String) {}

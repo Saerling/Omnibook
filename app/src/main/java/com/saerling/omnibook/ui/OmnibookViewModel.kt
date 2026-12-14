@@ -547,6 +547,10 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
 
     override fun setOrder(o: FeedOrder) = settings { it.copy(order = o) }
 
+    override fun setTheme(t: com.saerling.omnibook.data.ThemeMode) = settings { it.copy(theme = t) }
+
+    override fun setGlass(g: com.saerling.omnibook.data.GlassLevel) = settings { it.copy(glass = g) }
+
     override fun setPref(p: Pref, on: Boolean) {
         settings {
             when (p) {

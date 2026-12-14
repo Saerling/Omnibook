@@ -3,6 +3,7 @@ package com.saerling.omnibook.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -207,6 +208,26 @@ fun MixScreen(
                     )
                 }
 
+                SectionTitle("Apariencia", Modifier.padding(start = 2.dp, top = 8.dp))
+                Column(Modifier.card().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Tema", style = Ty.name)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        com.saerling.omnibook.data.ThemeMode.entries.forEach { m ->
+                            com.saerling.omnibook.ui.components.PillButton(m.label, s.theme == m, { actions.setTheme(m) })
+                        }
+                    }
+                    Text("Cristal líquido", style = Ty.name, modifier = Modifier.padding(top = 8.dp))
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        com.saerling.omnibook.data.GlassLevel.entries.forEach { g ->
+                            com.saerling.omnibook.ui.components.PillButton(g.label, s.glass == g, { actions.setGlass(g) })
+                        }
+                    }
+                    Text("Las barras flotantes desenfocan y doblan lo que hay detrás. El desenfoque necesita Android 12 y la lente, Android 13.", style = Ty.small)
+                }
+
                 SectionTitle("Orden", Modifier.padding(start = 2.dp, top = 8.dp))
                 Column(Modifier.card()) {
                     Orders.forEach { (o, title, desc) ->
@@ -325,7 +346,7 @@ fun MixScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Row(
-                                Modifier.dashedBorder(Color(0x47ECEFF4), 14.dp).padding(horizontal = 12.dp, vertical = 7.dp),
+                                Modifier.dashedBorder(Nord.Dim, 14.dp).padding(horizontal = 12.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {

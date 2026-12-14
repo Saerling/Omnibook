@@ -49,6 +49,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.saerling.omnibook.ui.components.Dock
+import com.saerling.omnibook.ui.components.backdropSource
 import com.saerling.omnibook.ui.components.ToastPill
 import com.saerling.omnibook.ui.screens.ActivityScreen
 import com.saerling.omnibook.ui.screens.ColumnsScreen
@@ -250,10 +251,39 @@ fun AppContent(
         actions.consumeToast()
     }
 
-    CompositionLocalProvider(LocalWebViews provides web, LocalPageNav provides pageNav) {
+    // Tema: el que eligió la persona; Videos y el visor de fotos siempre van de noche.
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val userDark = when (state.settings.theme) {
+        com.saerling.omnibook.data.ThemeMode.LIGHT -> false
+        com.saerling.omnibook.data.ThemeMode.DARK -> true
+        com.saerling.omnibook.data.ThemeMode.SYSTEM -> systemDark
+    }
+    val dark = userDark || viewer != null || (tab == Tab.VIDEOS && pageStack.isEmpty() && !showMix && !publishOpen)
+    remember(dark) { Nord.apply(dark) }
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        val activity = hostView.context.findActivity()
+        if (activity != null) {
+            androidx.core.view.WindowCompat.getInsetsController(activity.window, hostView).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
+    // Lo que se ve a través del dock y de los avisos de cristal. Las webs y los videos se quedan fuera.
+    val backdrop = remember { com.saerling.omnibook.ui.components.Backdrop() }
+    val glassSource = !(tab == Tab.NETWORKS && webMode) && tab != Tab.VIDEOS && web.fullscreen == null
+
+    CompositionLocalProvider(
+        LocalWebViews provides web,
+        LocalPageNav provides pageNav,
+        com.saerling.omnibook.ui.components.LocalBackdrop provides backdrop,
+        com.saerling.omnibook.ui.components.LocalGlass provides state.settings.glass,
+    ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Nord.Bg)) {
         val wide = forceWide ?: (maxWidth >= 840.dp)
 
+        Box(Modifier.fillMaxSize().backdropSource(backdrop, glassSource)) {
         AnimatedContent(
             targetState = tab,
             transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
@@ -304,6 +334,7 @@ fun AppContent(
             Box(Modifier.fillMaxSize().pointerInput(Unit) {}) {
                 MixScreen(state, actions, onBack = { showMix = false }, onConnect = nav.openLogin, onOpenWeb = { nav.openWeb(it, null) })
             }
+        }
         }
 
         AnimatedVisibility(
@@ -388,4 +419,10 @@ fun AppContent(
         }
     }
     }
+}
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

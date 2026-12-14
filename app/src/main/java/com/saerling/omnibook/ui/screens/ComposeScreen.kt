@@ -217,7 +217,7 @@ fun ComposeScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Nord.Deep)) {
+    Box(Modifier.fillMaxSize().background(Nord.Bg)) {
         val sheet = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
         Column(
             Modifier
@@ -342,7 +342,7 @@ fun ComposeScreen(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0xD92E3440)), contentAlignment = Alignment.Center) {
-                                        Icon(Ic.Close, null, tint = Nord.Snow, modifier = Modifier.size(12.dp))
+                                        Icon(Ic.Close, null, tint = Nord.OnMedia, modifier = Modifier.size(12.dp))
                                     }
                                 }
                             }
@@ -476,7 +476,7 @@ fun ComposeScreen(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(Nord.Surface)
-                    .border(1.dp, Color(0x7388C0D0), RoundedCornerShape(16.dp))
+                    .border(1.dp, Nord.Frost.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
                     .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

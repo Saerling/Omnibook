@@ -131,7 +131,7 @@ fun PostScreen(state: AppState, actions: Actions, nav: Nav, initial: Post, onBac
                 }
             }
             item {
-                Spacer(Modifier.fillMaxWidth().height(8.dp).background(Nord.Deep))
+                Spacer(Modifier.fillMaxWidth().height(8.dp).background(Nord.Raised))
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Comentarios", style = Ty.title.copy(fontSize = 17.sp))
                     Text("  " + fmt(post.replies), style = Ty.count, modifier = Modifier.weight(1f))

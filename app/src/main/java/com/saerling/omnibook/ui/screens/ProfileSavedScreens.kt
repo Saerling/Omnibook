@@ -89,7 +89,7 @@ fun ProfileScreen(state: AppState, actions: Actions, nav: Nav, author: Author, n
                 if (banner != null) AsyncImage(banner, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                 Box(Modifier.matchParentSize().background(Color(0x33111110)))
                 Box(Modifier.statusBarsPadding().padding(8.dp).clip(CircleShape).background(Color(0x99111110))) {
-                    IconBtn(Ic.ChevronLeft, "Volver", onBack, iconSize = 22.dp, tint = Nord.Snow)
+                    IconBtn(Ic.ChevronLeft, "Volver", onBack, iconSize = 22.dp, tint = Nord.OnMedia)
                 }
             }
         }
@@ -275,7 +275,7 @@ private fun SavedTile(i: SavedItem, modifier: Modifier, onOpen: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Box(Modifier.size(5.dp).clip(CircleShape).background(p.network.tint))
-                Text(p.network.label, style = Ty.metaSmall.copy(color = Nord.Snow))
+                Text(p.network.label, style = Ty.metaSmall.copy(color = Nord.OnMedia))
             }
         }
         Text((p.title ?: p.text).ifBlank { p.author.name }, style = Ty.bodySmall.copy(fontWeight = FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(12.dp))

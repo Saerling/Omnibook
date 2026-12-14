@@ -55,6 +55,8 @@ class SettingsStore(private val context: Context) {
             savedItems = p[SAVED_ITEMS]?.let { readSaved(it) } ?: emptyList(),
             collections = p[COLLECTIONS]?.let { readList(it) } ?: d.collections,
             affinity = p[AFFINITY]?.let { readMap(it) } ?: emptyMap(),
+            theme = p[THEME]?.let { t -> ThemeMode.entries.firstOrNull { it.name == t } } ?: d.theme,
+            glass = p[GLASS]?.let { g -> GlassLevel.entries.firstOrNull { it.name == g } } ?: d.glass,
         )
     }
 
@@ -62,6 +64,8 @@ class SettingsStore(private val context: Context) {
         Network.entries.forEach { p[intPreferencesKey("w2_${it.mono}")] = s.weights[it] ?: it.defaultWeight }
         p[OFF] = Network.entries.filter { it !in s.enabled }.map { it.mono }.toSet()
         p[ORDER] = s.order.name
+        p[THEME] = s.theme.name
+        p[GLASS] = s.glass.name
         p[DEDUPE] = s.dedupe
         p[HIDE_REPOSTS] = s.hideReposts
         p[BLUR] = s.blurSensitive
@@ -153,6 +157,8 @@ class SettingsStore(private val context: Context) {
     private companion object {
         val OFF = stringSetPreferencesKey("off")
         val ORDER = stringPreferencesKey("orden")
+        val THEME = stringPreferencesKey("tema")
+        val GLASS = stringPreferencesKey("cristal")
         val DEDUPE = booleanPreferencesKey("unir")
         val HIDE_REPOSTS = booleanPreferencesKey("sin_republicaciones")
         val BLUR = booleanPreferencesKey("desenfocar")

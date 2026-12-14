@@ -108,7 +108,7 @@ fun ColumnsScreen(state: AppState, actions: Actions, nav: Nav) {
                     height = 46.dp,
                     radius = 15.dp,
                     background = Nord.Bg,
-                    border = Color(0x14ECEFF4),
+                    border = Nord.Line,
                 )
             }
             Row(
@@ -189,7 +189,7 @@ private fun WebColumn(n: Network, onRemove: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Column(Modifier.width(340.dp).fillMaxHeight().clip(shape).background(Nord.Bg).border(1.dp, Nord.Hairline, shape)) {
         Row(
-            Modifier.fillMaxWidth().height(56.dp).bottomLine(Color(0x12ECEFF4)).padding(start = 14.dp, end = 4.dp),
+            Modifier.fillMaxWidth().height(56.dp).bottomLine(Nord.Line).padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -236,7 +236,7 @@ private fun FeedColumn(
     val shape = RoundedCornerShape(20.dp)
     Column(Modifier.width(288.dp).fillMaxHeight().clip(shape).background(Nord.Bg).border(1.dp, Nord.Hairline, shape)) {
         Row(
-            Modifier.fillMaxWidth().height(56.dp).bottomLine(Color(0x12ECEFF4)).padding(start = 14.dp, end = 4.dp),
+            Modifier.fillMaxWidth().height(56.dp).bottomLine(Nord.Line).padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -279,7 +279,7 @@ private fun AddColumn(next: Network?, onAdd: (Network) -> Unit) {
                     .fillMaxWidth()
                     .height(132.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .dashedBorder(Color(0x3DECEFF4), 20.dp)
+                    .dashedBorder(Nord.Dim, 20.dp)
                     .clickable(role = Role.Button, onClickLabel = "Añadir la columna ${next.label}") { onAdd(next) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),

@@ -26,6 +26,17 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import com.saerling.omnibook.ui.components.Backdrop
+import com.saerling.omnibook.ui.components.LocalBackdrop
+import com.saerling.omnibook.ui.components.backdropSource
+import com.saerling.omnibook.ui.components.liquidGlass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,56 +97,29 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
     val pages = com.saerling.omnibook.ui.LocalPageNav.current
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    Column(Modifier.fillMaxSize()) {
-        ScreenHeader(
-            subtitle = if (visible.isEmpty()) "conecta una red para empezar" else "${visible.size} ${if (visible.size == 1) "red" else "redes"} · ${state.totalUnread()} sin leer",
-            title = { Wordmark() },
-            actions = {
-                IconBtn(Ic.Bookmark, "Guardados", { pages.saved() }, iconSize = 21.dp)
-                AccountButton(state) { nav.openMix() }
-            },
-        )
+    // El encabezado flota en cristal líquido y el feed pasa por debajo.
+    val homeBackdrop = remember { Backdrop() }
+    var headerPx by remember { mutableIntStateOf(0) }
+    val headerDp = with(LocalDensity.current) { headerPx.toDp() }
+    val ptr = rememberPullToRefreshState()
 
-        if (visible.isNotEmpty()) Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            PillButton("Todo", feedSel == "all", { feedSel = "all" })
-            PillButton("Siguiendo", feedSel == "following", { feedSel = "following" })
-            state.settings.customFeeds.forEach { f -> PillButton(f.name, feedSel == f.id, { feedSel = f.id }) }
-            PillButton("Feed", false, { creating = true }, leading = Ic.Plus, dashed = true)
-        }
-
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            visible.forEach { n ->
-                SourceChip(n, state.unread(n), n.mono !in off) {
-                    off = if (n.mono in off) off - n.mono else off + n.mono
-                }
-            }
-        }
-        val parts = visible.filter { it in sources && it in state.settings.enabled }.map { it.tint to (state.settings.weights[it] ?: 0) }
-        if (visible.isNotEmpty()) MixBar(parts, Modifier.padding(horizontal = 16.dp).padding(top = 2.dp))
-        if (visible.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "${orderLabel(state.settings.order)} · ${sources.size}/${visible.size} fuentes",
-                style = Ty.meta,
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
-            LinkText("Ajustar mezcla", Ic.Sliders) { nav.openMix() }
-        }
-
+    Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
             isRefreshing = state.loading,
             onRefresh = { actions.refresh() },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
+            state = ptr,
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = ptr,
+                    isRefreshing = state.loading,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = headerDp),
+                )
+            },
         ) {
             LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 128.dp + navBottom),
+                Modifier.fillMaxSize().backdropSource(homeBackdrop),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = headerDp + 10.dp, bottom = 128.dp + navBottom),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 val nueva = state.update.available
@@ -189,8 +173,62 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
                 }
             }
         }
-    }
 
+        CompositionLocalProvider(LocalBackdrop provides homeBackdrop) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { headerPx = it.height }
+                    .statusBarsPadding()
+                    .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 4.dp)
+                    .liquidGlass(30.dp)
+                    .padding(bottom = 4.dp),
+            ) {
+                ScreenHeader(
+                    insets = false,
+                    subtitle = if (visible.isEmpty()) "conecta una red para empezar" else "${visible.size} ${if (visible.size == 1) "red" else "redes"} · ${state.totalUnread()} sin leer",
+                    title = { Wordmark() },
+                    actions = {
+                        IconBtn(Ic.Bookmark, "Guardados", { pages.saved() }, iconSize = 21.dp)
+                        AccountButton(state) { nav.openMix() }
+                    },
+                )
+
+                if (visible.isNotEmpty()) Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PillButton("Todo", feedSel == "all", { feedSel = "all" })
+                    PillButton("Siguiendo", feedSel == "following", { feedSel = "following" })
+                    state.settings.customFeeds.forEach { f -> PillButton(f.name, feedSel == f.id, { feedSel = f.id }) }
+                    PillButton("Feed", false, { creating = true }, leading = Ic.Plus, dashed = true)
+                }
+
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    visible.forEach { n ->
+                        SourceChip(n, state.unread(n), n.mono !in off) {
+                            off = if (n.mono in off) off - n.mono else off + n.mono
+                        }
+                    }
+                }
+                val parts = visible.filter { it in sources && it in state.settings.enabled }.map { it.tint to (state.settings.weights[it] ?: 0) }
+                if (visible.isNotEmpty()) MixBar(parts, Modifier.padding(horizontal = 16.dp).padding(top = 2.dp))
+                if (visible.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${orderLabel(state.settings.order)} · ${sources.size}/${visible.size} fuentes",
+                        style = Ty.meta,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    LinkText("Ajustar mezcla", Ic.Sliders) { nav.openMix() }
+                }
+
+            }
+        }
+    }
     if (creating) {
         NewFeedDialog(
             onDismiss = { creating = false },
