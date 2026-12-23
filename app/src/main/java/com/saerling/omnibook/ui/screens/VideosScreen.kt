@@ -1,5 +1,6 @@
 package com.saerling.omnibook.ui.screens
 
+import com.saerling.omnibook.ui.components.Selector
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.blur
@@ -162,7 +163,7 @@ fun VideosScreen(state: AppState, actions: Actions, nav: Nav, startId: String?) 
     LaunchedEffect(chrome) { pages.immersive(!chrome) }
     DisposableEffect(Unit) { onDispose { pages.immersive(false) } }
     LaunchedEffect(current?.id) { expanded = false }
-    val bottomPad = if (chrome) 104.dp + navBottom else 18.dp + navBottom
+    val bottomPad = if (chrome) 84.dp + navBottom else 18.dp + navBottom
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (list.isEmpty()) {
@@ -253,11 +254,11 @@ fun VideosScreen(state: AppState, actions: Actions, nav: Nav, startId: String?) 
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f)) {
-                    Row(Modifier.glass(26.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
+                    Row(Modifier.glass(24.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
                         filters.forEach { (key, label) -> GlassPill(label, filter == key) { filter = key } }
                     }
                 }
-                Box(Modifier.padding(start = 8.dp).size(46.dp).glass(23.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.padding(start = 8.dp).size(48.dp).glass(24.dp), contentAlignment = Alignment.Center) {
                     IconBtn(Ic.Search, "Buscar videos", { nav.goTab(Tab.SEARCH) }, tint = Nord.Snow)
                 }
             }
@@ -399,23 +400,14 @@ private fun VideoOptions(
 private fun OptionRow(label: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, style = Ty.section)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            options.forEachIndexed { i, o ->
-                val on = i == selected
-                Box(
-                    Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) Nord.Snow else Nord.Raised)
-                        .clickable(role = Role.RadioButton) { onSelect(i) }.padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text(o, style = Ty.label.copy(color = if (on) Nord.Ink else Nord.Snow3, fontSize = 14.sp)) }
-            }
-        }
+        Selector(options, selected, onSelect)
     }
 }
 
 @Composable
 private fun PillAction(label: String, modifier: Modifier, onClick: () -> Unit) {
     Box(
-        modifier.height(48.dp).clip(RoundedCornerShape(16.dp)).background(Nord.Raised).clickable(role = Role.Button, onClick = onClick),
+        modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(Nord.Raised).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(label, style = Ty.label.copy(fontSize = 14.sp)) }
 }
@@ -424,16 +416,16 @@ private fun PillAction(label: String, modifier: Modifier, onClick: () -> Unit) {
 private fun GlassPill(label: String, selected: Boolean, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     Box(
-        Modifier.height(46.dp).selectable(selected = selected, interactionSource = src, indication = null, role = Role.Tab, onClick = onClick).padding(horizontal = 2.dp),
+        Modifier.height(48.dp).selectable(selected = selected, interactionSource = src, indication = null, role = Role.Tab, onClick = onClick).padding(horizontal = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
             style = Ty.label.copy(fontWeight = FontWeight.SemiBold, color = if (selected) Nord.Bg else Nord.Snow3),
             modifier = Modifier
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(if (selected) Nord.Snow else Color.Transparent)
-                .padding(horizontal = 11.dp, vertical = 7.dp),
+                .padding(horizontal = 12.dp, vertical = 7.dp),
         )
     }
 }
@@ -467,7 +459,7 @@ private fun YouTubePage(p: Post, active: Boolean, state: AppState, actions: Acti
         Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .padding(start = 12.dp, end = 84.dp, top = 84.dp, bottom = 104.dp + navBottom),
+            .padding(start = 12.dp, end = 84.dp, top = 84.dp, bottom = 80.dp + navBottom),
     ) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.fillMaxHeight().aspectRatio(9f / 16f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(16.dp))) {

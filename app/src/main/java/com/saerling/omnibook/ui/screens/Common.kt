@@ -1,5 +1,13 @@
 package com.saerling.omnibook.ui.screens
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import com.saerling.omnibook.ui.components.OrbitDots
+import com.saerling.omnibook.ui.components.RollingText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -61,14 +69,14 @@ fun orderLabel(o: FeedOrder): String = when (o) {
 
 fun replyTarget(p: Post): ReplyTarget = ReplyTarget(p.ref, p.network, p.author.name, p.text, p.url)
 
-/** Chip de fuente: activa o apaga una red en el feed mezclado (área táctil de 44 dp). */
+/** Chip de fuente: activa o apaga una red en el feed mezclado (se ve de 32 y responde en 48). */
 @Composable
 fun SourceChip(n: Network, count: Int, on: Boolean, onToggle: () -> Unit) {
     val src = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(9.dp)
+    val shape = RoundedCornerShape(16.dp)
     Box(
         Modifier
-            .height(44.dp)
+            .height(48.dp)
             .alpha(if (on) 1f else 0.4f)
             .toggleable(value = on, interactionSource = src, indication = null, role = Role.Checkbox, onValueChange = { onToggle() })
             .semantics { contentDescription = "${n.label}, $count sin leer" },
@@ -76,16 +84,15 @@ fun SourceChip(n: Network, count: Int, on: Boolean, onToggle: () -> Unit) {
     ) {
         Row(
             Modifier
-                .height(30.dp)
+                .height(32.dp)
                 .clip(shape)
                 .background(Nord.Raised.copy(alpha = 0.7f))
-                .border(1.dp, Nord.Hairline, shape)
-                .padding(start = 5.dp, end = 9.dp),
+                .padding(start = 6.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             NetBadge(n, size = 20.dp, corner = 6.dp)
-            Text("$count", style = Ty.meta.copy(color = Nord.Snow3, fontWeight = FontWeight.Medium))
+            RollingText("$count", Ty.meta.copy(color = Nord.Snow3, fontWeight = FontWeight.Medium))
         }
     }
 }
@@ -94,23 +101,22 @@ fun SourceChip(n: Network, count: Int, on: Boolean, onToggle: () -> Unit) {
 @Composable
 fun NetFilterChip(label: String, net: Network?, selected: Boolean, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(9.dp)
+    val shape = RoundedCornerShape(16.dp)
     Box(
-        Modifier.height(44.dp).selectable(selected = selected, interactionSource = src, indication = null, role = Role.Tab, onClick = onClick),
+        Modifier.height(48.dp).selectable(selected = selected, interactionSource = src, indication = null, role = Role.Tab, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             Modifier
-                .height(30.dp)
+                .height(32.dp)
                 .clip(shape)
                 .background(if (selected) Nord.Snow else Nord.Surface)
-                .border(1.dp, if (selected) Nord.Snow else Nord.Hairline, shape)
-                .padding(start = if (net != null) 5.dp else 10.dp, end = 10.dp),
+                .padding(start = if (net != null) 7.dp else 14.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (net != null) NetBadge(net)
-            Text(label, style = Ty.label.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Nord.Bg else Nord.Snow3), maxLines = 1)
+            Text(label, style = Ty.label.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Nord.Bg else Nord.Snow3), maxLines = 1)
         }
     }
 }
@@ -120,7 +126,7 @@ fun InfoBanner(text: String, action: String?, tint: Color = Nord.Frost, onAction
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(tint.copy(alpha = 0.10f))
             .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -137,12 +143,13 @@ fun ErrorBanner(n: Network, msg: String, onRetry: () -> Unit) {
 }
 
 @Composable
-fun EmptyState(text: String, action: String?, onAction: () -> Unit) {
+fun EmptyState(text: String, action: String?, loading: Boolean = false, onAction: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        if (loading) OrbitDots()
         Text(text, style = Ty.body.copy(color = Nord.Muted, fontSize = 14.sp), textAlign = TextAlign.Center)
         if (action != null) PrimaryButton(action, onClick = onAction)
     }
@@ -158,7 +165,7 @@ fun NordField(
     keyboard: KeyboardOptions = KeyboardOptions.Default,
     onDone: (() -> Unit)? = null,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(24.dp)
     BasicTextField(
         value = value,
         onValueChange = onChange,
@@ -174,7 +181,7 @@ fun NordField(
             .clip(shape)
             .background(Nord.Bg)
             .border(1.dp, Nord.Line, shape)
-            .padding(horizontal = 14.dp)
+            .padding(horizontal = 18.dp)
             .semantics { contentDescription = placeholder },
         decorationBox = { inner ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
@@ -185,6 +192,34 @@ fun NordField(
     )
 }
 
+/**
+ * Un panel corto que crece al centro, encima de lo que ya se ve (en vez de otra hoja que sube).
+ * Se cierra tocando fuera o con atrás.
+ */
+@Composable
+fun GrowPanel(onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0x8C000000))
+                .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Cerrar", onClick = onDismiss),
+        )
+        Column(
+            Modifier
+                .safeDrawingPadding()
+                .padding(16.dp)
+                .widthIn(max = 440.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp))
+                .background(Nord.Surface)
+                .pointerInput(Unit) {}
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+    }
+}
+
 /** Crear un feed mezclado propio a partir de palabras clave. */
 @Composable
 fun NewFeedDialog(onDismiss: () -> Unit, onCreate: (String, List<String>) -> Unit) {
@@ -193,6 +228,7 @@ fun NewFeedDialog(onDismiss: () -> Unit, onCreate: (String, List<String>) -> Uni
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Nord.Surface,
+        shape = RoundedCornerShape(28.dp),
         title = { Text("Nuevo feed mezclado", style = Ty.title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

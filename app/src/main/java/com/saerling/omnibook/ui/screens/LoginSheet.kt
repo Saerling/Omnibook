@@ -66,26 +66,7 @@ fun LoginSheet(state: AppState, actions: Actions, onDismiss: () -> Unit) {
     }
     BackHandler(onBack = onDismiss)
 
-    Box(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color(0x99101218))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Cerrar", onClick = onDismiss),
-        )
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .widthIn(max = 560.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .background(Nord.Surface)
-                .pointerInput(Unit) {}
-                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom))
-                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Nord.Dim))
+    GrowPanel(onDismiss) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NetBadge(Network.BLUESKY, size = 28.dp, corner = 8.dp, fontSize = 11.sp)
                 Text("Conectar Bluesky", style = Ty.title.copy(fontSize = 17.sp), modifier = Modifier.padding(start = 10.dp))
@@ -114,5 +95,4 @@ fun LoginSheet(state: AppState, actions: Actions, onDismiss: () -> Unit) {
             PrimaryButton(if (busy) "Conectando…" else "Conectar", Modifier.fillMaxWidth(), enabled = !busy && handle.isNotBlank() && password.isNotBlank()) { submit() }
             Text("La sesión se guarda solo en este teléfono.", style = Ty.meta)
         }
-    }
 }

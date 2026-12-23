@@ -1,5 +1,6 @@
 package com.saerling.omnibook.ui.screens
 
+import com.saerling.omnibook.ui.components.Refreshable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +31,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,7 +75,7 @@ fun InboxScreen(state: AppState, actions: Actions, onBack: () -> Unit) {
             title = { TitleText("Mensajes") },
             onBack = onBack,
         )
-        PullToRefreshBox(isRefreshing = inbox.loading, onRefresh = { actions.loadInbox() }, modifier = Modifier.weight(1f).fillMaxWidth()) {
+        Refreshable(refreshing = inbox.loading, onRefresh = { actions.loadInbox() }, modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp)) {
                 if (!state.isConnected(Network.BLUESKY)) {
                     item { Note("Conecta Bluesky en Mezcla para ver tus mensajes aquí.") }

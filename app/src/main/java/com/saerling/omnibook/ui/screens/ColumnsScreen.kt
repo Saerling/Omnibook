@@ -117,7 +117,7 @@ fun ColumnsScreen(state: AppState, actions: Actions, nav: Nav) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
             ) {
                 Box(
-                    Modifier.height(44.dp).clickable(role = Role.Button, onClickLabel = "Publicar en varias redes") { nav.openCompose(null) },
+                    Modifier.height(48.dp).clickable(role = Role.Button, onClickLabel = "Publicar en varias redes") { nav.openCompose(null) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(

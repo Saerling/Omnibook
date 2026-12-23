@@ -158,6 +158,8 @@ class Nav(
     val openMix: () -> Unit = {},
     val openVideos: (String?) -> Unit = {},
     val goTab: (Tab) -> Unit = {},
+    /** Vuelve a mostrar la portada (al tocar el nombre en Inicio). */
+    val openCover: () -> Unit = {},
     val openLogin: () -> Unit = {},
     /** Abre la web de una red dentro de la app (en Redes), opcionalmente en una dirección dada. */
     val openWeb: (Network, String?) -> Unit = { _, _ -> },

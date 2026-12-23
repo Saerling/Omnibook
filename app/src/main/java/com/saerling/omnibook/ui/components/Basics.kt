@@ -1,5 +1,18 @@
 package com.saerling.omnibook.ui.components
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -58,8 +71,7 @@ import com.saerling.omnibook.data.Author
 import com.saerling.omnibook.data.Network
 import com.saerling.omnibook.ui.Tab
 import com.saerling.omnibook.ui.theme.Ic
-import com.saerling.omnibook.ui.theme.InterFamily
-import com.saerling.omnibook.ui.theme.MonoFamily
+import com.saerling.omnibook.ui.theme.GeistFamily
 import com.saerling.omnibook.ui.theme.Nord
 import com.saerling.omnibook.ui.theme.Ty
 import java.time.Instant
@@ -84,7 +96,7 @@ fun NetBadge(
     Box(modifier.size(size).clip(RoundedCornerShape(corner)).background(n.tint), contentAlignment = Alignment.Center) {
         Text(
             n.mono,
-            style = TextStyle(fontFamily = MonoFamily, fontWeight = FontWeight.Bold, fontSize = fontSize, lineHeight = fontSize, color = n.onTint),
+            style = TextStyle(fontFamily = GeistFamily, fontWeight = FontWeight.Bold, fontSize = fontSize, lineHeight = fontSize, color = n.onTint),
             maxLines = 1,
             softWrap = false,
         )
@@ -96,7 +108,7 @@ fun InitialAvatar(initial: String, color: Long, url: String?, size: Dp, modifier
     Box(modifier.size(size).clip(CircleShape).background(Color(color)), contentAlignment = Alignment.Center) {
         Text(
             initial,
-            style = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.39f).sp, color = Nord.Snow),
+            style = TextStyle(fontFamily = GeistFamily, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.39f).sp, color = Nord.OnMedia),
         )
         if (url != null) {
             val src = if (size <= 64.dp) smallAvatar(url) else url
@@ -164,8 +176,9 @@ fun IconBtn(
     iconSize: Dp = 20.dp,
     enabled: Boolean = true,
 ) {
+    val src = remember { MutableInteractionSource() }
     Box(
-        modifier.size(44.dp).clip(CircleShape).clickable(enabled = enabled, onClickLabel = description, role = Role.Button, onClick = onClick),
+        modifier.size(48.dp).pressBounce(src, 0.86f).clip(CircleShape).clickable(src, LocalIndication.current, enabled = enabled, onClickLabel = description, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, description, tint = tint, modifier = Modifier.size(iconSize))
@@ -199,7 +212,7 @@ fun Modifier.bleed(horizontal: Dp): Modifier = layout { measurable, constraints 
     layout(width, placeable.height) { placeable.place(-px, 0) }
 }
 
-/** Pestaña en forma de píldora; el área táctil mide 44 dp aunque la píldora sea más baja. */
+/** Etiqueta o filtro: se ve de 32 y responde al toque en 48. Lo elegido va relleno y en color invertido. */
 @Composable
 fun PillButton(
     label: String,
@@ -208,74 +221,90 @@ fun PillButton(
     modifier: Modifier = Modifier,
     leading: ImageVector? = null,
     dashed: Boolean = false,
+    count: String? = null,
 ) {
     val src = remember { MutableInteractionSource() }
+    val buzz = rememberBuzz()
+    val bg by animateColorAsState(
+        when {
+            selected -> Nord.Snow
+            dashed -> Nord.Snow.copy(alpha = 0f)
+            else -> Nord.Raised.copy(alpha = 0.7f)
+        },
+        label = "etiqueta",
+    )
+    val ink = when {
+        selected -> Nord.Bg
+        dashed -> Nord.Muted
+        else -> Nord.Snow3
+    }
     Box(
-        modifier.height(44.dp).selectable(selected = selected, interactionSource = src, indication = null, role = Role.Tab, onClick = onClick),
+        modifier.height(48.dp).selectable(selected = selected, interactionSource = src, indication = null, role = Role.Tab) {
+            if (!selected) buzz.choose()
+            onClick()
+        },
         contentAlignment = Alignment.Center,
     ) {
-        val shape = RoundedCornerShape(16.dp)
-        val bg = when {
-            selected -> Nord.Snow
-            dashed -> Color.Transparent
-            else -> Nord.Raised.copy(alpha = 0.7f)
-        }
         Row(
             Modifier
-                .clip(shape)
-                .background(bg)
+                .pressBounce(src)
+                .height(32.dp)
+                .drawBehind { drawRoundRect(bg, cornerRadius = CornerRadius(size.height / 2)) }
                 .then(if (dashed) Modifier.dashedBorder(Nord.Dim, 16.dp) else Modifier)
-                .padding(horizontal = if (dashed) 12.dp else 14.dp, vertical = 8.dp),
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (leading != null) Icon(leading, null, tint = if (selected) Nord.Bg else Nord.Muted, modifier = Modifier.size(14.dp))
-            Text(
-                label,
-                style = Ty.label.copy(
-                    color = when {
-                        selected -> Nord.Bg
-                        dashed -> Nord.Muted
-                        else -> Nord.Snow3
-                    },
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                ),
-                maxLines = 1,
-            )
+            if (leading != null) Icon(leading, null, tint = ink, modifier = Modifier.size(14.dp))
+            Text(label, style = Ty.label.copy(color = ink, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
+            if (count != null) Text(count, style = Ty.meta.copy(color = ink.copy(alpha = 0.7f)))
         }
     }
 }
 
-/** Pestaña subrayada (los feeds de cada red, los tipos de resultado). */
+/**
+ * Selector: una píldora partida para elegir una sola cosa entre 2 y 5. La marca resbala con resorte.
+ * 40 por fuera y 32 por dentro; responde al toque en 48.
+ */
 @Composable
-fun UnderlineTab(label: String, selected: Boolean, onClick: () -> Unit, count: String? = null) {
+fun Selector(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, container: Color = Nord.Raised) {
+    val buzz = rememberBuzz()
+    val at by animateFloatAsState(selected.coerceAtLeast(0).toFloat(), Springs.settle(), label = "marca")
+    val thumb = Nord.Snow
     Row(
-        Modifier
-            .height(44.dp)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+        modifier
+            .fillMaxWidth()
+            .height(48.dp)
             .drawBehind {
-                if (selected) {
-                    drawRect(
-                        Nord.Frost,
-                        topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 2.dp.toPx()),
-                        size = androidx.compose.ui.geometry.Size(size.width, 2.dp.toPx()),
-                    )
-                }
+                val pad = 4.dp.toPx()
+                val h = 40.dp.toPx()
+                val top = (size.height - h) / 2
+                drawRoundRect(container, Offset(0f, top), Size(size.width, h), CornerRadius(h / 2))
+                val w = (size.width - 2 * pad) / options.size
+                drawRoundRect(thumb, Offset(pad + w * at, top + pad), Size(w, h - 2 * pad), CornerRadius((h - 2 * pad) / 2))
             }
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Text(
-            label,
-            style = Ty.label.copy(
-                fontSize = 13.5.sp,
-                color = if (selected) Nord.Snow else Nord.Muted,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            ),
-            maxLines = 1,
-        )
-        if (count != null) Text(count, style = Ty.meta.copy(fontWeight = FontWeight.Medium))
+        options.forEachIndexed { i, label ->
+            val sel = i == selected
+            val src = remember { MutableInteractionSource() }
+            Box(
+                Modifier.weight(1f).fillMaxHeight().selectable(selected = sel, interactionSource = src, indication = null, role = Role.Tab) {
+                    if (!sel) buzz.choose()
+                    onSelect(i)
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    style = Ty.label.copy(fontSize = if (options.size > 3) 12.5.sp else 14.sp, color = if (sel) Nord.Bg else Nord.Snow3),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                )
+            }
+        }
     }
 }
 
@@ -284,7 +313,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, style = Ty.section, modifier = modifier)
 }
 
-/** Interruptor estilo Nord (riel de 44 × 26) con área táctil de 56 × 44. */
+/** Interruptor estilo Nord (riel de 44 × 26) con área táctil de 56 × 48. */
 @Composable
 fun NordSwitch(
     checked: Boolean,
@@ -293,18 +322,22 @@ fun NordSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val x by animateDpAsState(if (checked) 21.dp else 3.dp, label = "pulgar")
+    val buzz = rememberBuzz()
+    val x by animateDpAsState(if (checked) 21.dp else 3.dp, Springs.tap(), label = "pulgar")
     val track by animateColorAsState(if (checked) Nord.Frost else Nord.Slate, label = "riel")
     val src = remember { MutableInteractionSource() }
     Box(
         modifier
-            .size(56.dp, 44.dp)
-            .toggleable(value = checked, interactionSource = src, indication = null, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .size(56.dp, 48.dp)
+            .toggleable(value = checked, interactionSource = src, indication = null, enabled = enabled, role = Role.Switch) {
+                if (it) buzz.on() else buzz.choose()
+                onChange(it)
+            }
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(44.dp, 26.dp).clip(RoundedCornerShape(13.dp)).background(track)) {
-            Box(Modifier.offset(x = x, y = 3.dp).size(20.dp).clip(CircleShape).background(Nord.Snow))
+            Box(Modifier.offset(x = x, y = 3.dp).size(20.dp).clip(CircleShape).background(if (checked) Nord.Ink else Color.White))
         }
     }
 }
@@ -327,49 +360,127 @@ fun tabIcon(t: Tab): ImageVector = when (t) {
     Tab.ACTIVITY -> Ic.Bell
 }
 
-/** Dock flotante de cristal líquido: la pestaña activa queda en una burbuja más clara con un punto arcilla. */
+/**
+ * Barra flotante de cristal líquido: 52 de alto con botones de 40 y a 12 del borde.
+ * La pestaña elegida muestra su palabra; las demás, su ícono. Publicar va aparte, en su esfera.
+ */
 @Composable
 fun Dock(current: Tab?, onSelect: (Tab) -> Unit, activityDot: Boolean, modifier: Modifier = Modifier, onCompose: (() -> Unit)? = null) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            Modifier.liquidGlass(32.dp).padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Tab.entries.forEach { t ->
-                val sel = t == current
-                val bubble by animateColorAsState(if (sel) Nord.GlassSelected else Color.Transparent, label = "burbuja")
-                Box(
-                    Modifier
-                        .size(52.dp, 52.dp)
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(bubble)
-                        .selectable(selected = sel, role = Role.Tab, onClick = { onSelect(t) })
-                        .semantics { contentDescription = t.label },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(tabIcon(t), null, tint = if (sel) Nord.Snow else Nord.Muted, modifier = Modifier.size(23.dp))
-                    if (sel) {
-                        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).size(4.dp).clip(CircleShape).background(Nord.Frost))
-                    }
-                    if (t == Tab.ACTIVITY && activityDot) {
-                        Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 13.dp).size(7.dp).clip(CircleShape).background(Nord.Orange))
+    val buzz = rememberBuzz()
+    BoxWithConstraints(modifier) {
+        // En celulares angostos los botones se juntan un poco para que quepa todo.
+        val side = if (maxWidth < 372.dp) 35.dp else 40.dp
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.height(52.dp).liquidGlass(26.dp).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Tab.entries.forEach { t ->
+                    DockButton(t, t == current, side, t == Tab.ACTIVITY && activityDot) {
+                        if (t != current) buzz.choose()
+                        onSelect(t)
                     }
                 }
             }
-        }
-        if (onCompose != null) {
-            Box(
-                Modifier
-                    .size(64.dp)
-                    .liquidGlass(32.dp)
-                    .clip(CircleShape)
-                    .clickable(onClickLabel = "Publicar", role = Role.Button, onClick = onCompose),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Ic.Plus, "Publicar", tint = Nord.Snow, modifier = Modifier.size(26.dp))
+            if (onCompose != null) {
+                val src = remember { MutableInteractionSource() }
+                Box(
+                    Modifier
+                        .size(52.dp)
+                        .pressBounce(src)
+                        .liquidGlass(26.dp)
+                        .clip(CircleShape)
+                        .clickable(src, LocalIndication.current, onClickLabel = "Publicar", role = Role.Button, onClick = onCompose),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Ic.Plus, "Publicar", tint = Nord.Snow, modifier = Modifier.size(24.dp))
+                }
             }
         }
     }
+}
+
+@Composable
+private fun DockButton(t: Tab, sel: Boolean, side: Dp, dot: Boolean, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val fill by animateColorAsState(if (sel) Nord.Snow else Nord.Snow.copy(alpha = 0f), label = "elegida")
+    Box(
+        Modifier
+            .fillMaxHeight()
+            .selectable(selected = sel, interactionSource = src, indication = null, role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = if (dot) "${t.label}, hay cosas nuevas" else t.label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .pressBounce(src)
+                .height(40.dp)
+                .widthIn(min = side)
+                .clip(RoundedCornerShape(20.dp))
+                .drawBehind { drawRect(fill) }
+                .animateContentSize(Springs.settle())
+                .padding(horizontal = if (sel) 12.dp else 0.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Box {
+                Icon(tabIcon(t), null, tint = if (sel) Nord.Bg else Nord.Snow3, modifier = Modifier.size(21.dp))
+                if (dot && !sel) Box(Modifier.align(Alignment.TopEnd).size(7.dp).clip(CircleShape).background(Nord.Frost))
+            }
+            if (sel) {
+                Text(
+                    t.label,
+                    style = Ty.label.copy(color = Nord.Bg, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Refrescar halando: en vez de la rueda de Android, los puntos en órbita dentro de una esfera. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Refreshable(
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    top: Dp = 0.dp,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val state = rememberPullToRefreshState()
+    val buzz = rememberBuzz()
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            buzz.limit()
+            onRefresh()
+        },
+        modifier = modifier,
+        state = state,
+        indicator = {
+            val shown by remember { derivedStateOf { state.distanceFraction > 0.01f } }
+            if (shown || refreshing) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = top + 8.dp)
+                        .graphicsLayer {
+                            val f = state.distanceFraction.coerceIn(0f, 1.3f)
+                            alpha = f.coerceAtMost(1f)
+                            translationY = (f - 1f) * 40.dp.toPx()
+                            val k = 0.7f + 0.3f * f.coerceAtMost(1f)
+                            scaleX = k
+                            scaleY = k
+                        }
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Nord.Snow),
+                    contentAlignment = Alignment.Center,
+                ) { OrbitDots(size = 20.dp, color = Nord.Bg, still = if (refreshing) null else state.distanceFraction * 0.6f) }
+            }
+        },
+        content = content,
+    )
 }
 
 @Composable
@@ -377,7 +488,8 @@ fun ToastPill(text: String, modifier: Modifier = Modifier) {
     Row(
         modifier
             .liquidGlass(22.dp, strong = true)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -388,7 +500,7 @@ fun ToastPill(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun PlayBadge(modifier: Modifier = Modifier, size: Dp = 38.dp) {
-    Box(modifier.size(size).clip(CircleShape).background(Color(0xB82E3440)), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).clip(CircleShape).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
         Icon(Ic.Play, null, tint = Nord.OnMedia, modifier = Modifier.size(size * 0.42f))
     }
 }
@@ -398,51 +510,58 @@ fun DurationLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         style = Ty.metaSmall.copy(color = Nord.OnMedia, fontWeight = FontWeight.Medium),
-        modifier = modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xD92E3440)).padding(horizontal = 6.dp, vertical = 2.dp),
+        modifier = modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xB3000000)).padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
 
 @Composable
 fun LinkText(text: String, icon: ImageVector?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onClick),
+        modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Text(text, style = Ty.label.copy(color = Nord.Frost, fontSize = 12.5.sp))
+        Text(text, style = Ty.label.copy(color = Nord.Frost, fontSize = 13.5.sp))
         if (icon != null) Icon(icon, null, tint = Nord.Frost, modifier = Modifier.size(14.dp))
     }
 }
 
+/** Botón principal: 48 de alto, relleno. Uno por pantalla. */
 @Composable
 fun PrimaryButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
     Box(
         modifier
-            .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (enabled) Nord.Frost else Nord.Raised)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .pressBounce(src, 0.96f)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(if (enabled) Nord.Snow else Nord.Raised)
+            .clickable(src, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = Ty.label.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (enabled) Nord.Ink else Nord.Muted))
+        Text(label, style = Ty.label.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (enabled) Nord.Bg else Nord.Muted))
     }
 }
 
 @Composable
 fun FollowPill(following: Boolean, onClick: () -> Unit, label: String = if (following) "Siguiendo" else "Seguir") {
-    val shape = RoundedCornerShape(14.dp)
-    Box(Modifier.height(44.dp).clickable(role = Role.Button, onClickLabel = label, onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(
-            label,
-            style = Ty.label.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (following) Nord.Snow else Nord.Bg),
-            maxLines = 1,
-            modifier = Modifier
-                .clip(shape)
-                .background(if (following) Color.Transparent else Nord.Snow)
-                .border(1.dp, if (following) Nord.Dim else Nord.Snow, shape)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        )
+    val src = remember { MutableInteractionSource() }
+    val buzz = rememberBuzz()
+    val fill by animateColorAsState(if (following) Nord.Raised else Nord.Snow, label = "seguir")
+    Box(
+        Modifier.height(48.dp).clickable(src, null, role = Role.Button, onClickLabel = label) {
+            buzz.on()
+            onClick()
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.pressBounce(src).height(32.dp).clip(RoundedCornerShape(16.dp)).drawBehind { drawRect(fill) }.padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(label, style = Ty.label.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (following) Nord.Snow else Nord.Bg), maxLines = 1)
+        }
     }
 }
 

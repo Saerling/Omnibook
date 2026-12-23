@@ -1,5 +1,6 @@
 package com.saerling.omnibook.ui.screens
 
+import com.saerling.omnibook.ui.components.Selector
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -75,7 +76,6 @@ import com.saerling.omnibook.ui.components.Pic
 import com.saerling.omnibook.ui.components.ScreenHeader
 import com.saerling.omnibook.ui.components.SectionTitle
 import com.saerling.omnibook.ui.components.TitleText
-import com.saerling.omnibook.ui.components.UnderlineTab
 import com.saerling.omnibook.ui.components.ago
 import com.saerling.omnibook.ui.components.fmt
 import com.saerling.omnibook.ui.theme.Ic
@@ -135,16 +135,16 @@ fun SearchField(
     onSearch: () -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
-    height: Dp = 50.dp,
-    radius: Dp = 16.dp,
+    height: Dp = 48.dp,
+    radius: Dp = 24.dp,
     background: Color = Nord.Surface,
-    border: Color = Nord.Frost.copy(alpha = 0.55f),
+    border: Color = Nord.Hairline,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(radius)
     val focus = LocalFocusManager.current
     Row(
-        modifier.height(height).clip(shape).background(background).border(1.dp, border, shape).padding(start = 14.dp, end = 2.dp),
+        modifier.height(height).clip(shape).background(background).border(1.dp, border, shape).padding(start = 16.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -238,14 +238,12 @@ fun SearchScreen(state: AppState, actions: Actions, nav: Nav) {
             NetFilterChip("Todas", null, net == "all") { net = "all" }
             visible.forEach { n -> NetFilterChip(n.label, n, net == n.mono) { net = n.mono } }
         }
-        Row(
-            Modifier.fillMaxWidth().bottomLine(Nord.Line).horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Types.forEach { (id, label) ->
-                UnderlineTab(label, type == id, { type = id }, count = if (hasQ) "${counts[id] ?: 0}" else null)
-            }
-        }
+        Selector(
+            Types.map { (id, label) -> if (hasQ) "$label ${counts[id] ?: 0}" else label },
+            Types.indexOfFirst { it.first == type },
+            { type = Types[it].first },
+            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 2.dp),
+        )
 
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
@@ -357,9 +355,9 @@ fun SearchScreen(state: AppState, actions: Actions, nav: Nav) {
 
 @Composable
 private fun RecentChip(label: String, onClick: () -> Unit) {
-    Box(Modifier.height(44.dp).clickable(role = Role.Button, onClickLabel = "Buscar $label", onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.height(48.dp).clickable(role = Role.Button, onClickLabel = "Buscar $label", onClick = onClick), contentAlignment = Alignment.Center) {
         Row(
-            Modifier.clip(RoundedCornerShape(14.dp)).background(Nord.Surface).padding(horizontal = 12.dp, vertical = 7.dp),
+            Modifier.clip(RoundedCornerShape(20.dp)).background(Nord.Surface).padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -372,9 +370,9 @@ private fun RecentChip(label: String, onClick: () -> Unit) {
 /** «Buscar en Threads»: abre la búsqueda de esa red en su web, dentro de la app. */
 @Composable
 private fun WebSearchChip(n: Network, onClick: () -> Unit) {
-    Box(Modifier.height(44.dp).clickable(role = Role.Button, onClickLabel = "Buscar en ${n.label}", onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.height(48.dp).clickable(role = Role.Button, onClickLabel = "Buscar en ${n.label}", onClick = onClick), contentAlignment = Alignment.Center) {
         Row(
-            Modifier.clip(RoundedCornerShape(14.dp)).background(Nord.Surface).padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.clip(RoundedCornerShape(20.dp)).background(Nord.Surface).padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
@@ -387,7 +385,7 @@ private fun WebSearchChip(n: Network, onClick: () -> Unit) {
 
 @Composable
 private fun PersonCard(p: Person, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(20.dp)
     Column(
         Modifier
             .width(148.dp)
@@ -410,7 +408,7 @@ private fun PersonCard(p: Person, onClick: () -> Unit) {
 
 @Composable
 private fun ResultCard(p: Post, words: List<String>, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(20.dp)
     Column(
         Modifier
             .padding(horizontal = 12.dp)

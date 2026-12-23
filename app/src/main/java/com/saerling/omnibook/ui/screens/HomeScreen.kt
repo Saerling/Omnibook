@@ -1,5 +1,7 @@
 package com.saerling.omnibook.ui.screens
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.saerling.omnibook.ui.components.Refreshable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,13 +24,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.layout.onSizeChanged
@@ -79,7 +77,6 @@ import com.saerling.omnibook.ui.visible
 import com.saerling.omnibook.ui.loadingMore
 
 /** Inicio: todas las redes mezcladas en un solo feed. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
     val visible = state.visible()
@@ -102,24 +99,11 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
     val homeBackdrop = remember { Backdrop() }
     var headerPx by remember { mutableIntStateOf(0) }
     val headerDp = with(LocalDensity.current) { headerPx.toDp() }
-    val ptr = rememberPullToRefreshState()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     EndReached(listState, sources to filter) { actions.loadMore(null, null) }
 
     Box(Modifier.fillMaxSize()) {
-        PullToRefreshBox(
-            isRefreshing = state.loading,
-            onRefresh = { actions.refresh() },
-            modifier = Modifier.fillMaxSize(),
-            state = ptr,
-            indicator = {
-                PullToRefreshDefaults.Indicator(
-                    state = ptr,
-                    isRefreshing = state.loading,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = headerDp),
-                )
-            },
-        ) {
+        Refreshable(state.loading, { actions.refresh() }, Modifier.fillMaxSize(), top = headerDp) {
             LazyColumn(
                 Modifier.fillMaxSize().backdropSource(homeBackdrop),
                 state = listState,
@@ -165,10 +149,10 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
                 item(key = "fin") {
                     when {
                         visible.isEmpty() -> Welcome(state, actions, nav)
-                        state.loading && feed.isEmpty() -> EmptyState("Cargando tus redes…", null) {}
+                        state.loading && feed.isEmpty() -> EmptyState("Cargando tus redes…", null, loading = true) {}
                         feed.isEmpty() -> EmptyState("Nada por aquí con estos filtros.", null) {}
                         else -> Text(
-                            if (state.loadingMore(null, null)) "Cargando más…" else "estás al día · ${sources.size} de ${visible.size} redes",
+                            if (state.loadingMore(null, null)) "Cargando más…" else "Estás al día, ${sources.size} de ${visible.size} redes",
                             style = Ty.meta,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -185,13 +169,13 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
                     .onSizeChanged { headerPx = it.height }
                     .statusBarsPadding()
                     .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 4.dp)
-                    .liquidGlass(30.dp)
+                    .liquidGlass(28.dp)
                     .padding(bottom = 4.dp),
             ) {
                 ScreenHeader(
                     insets = false,
                     subtitle = if (visible.isEmpty()) "conecta una red para empezar" else "${visible.size} ${if (visible.size == 1) "red" else "redes"} · ${state.totalUnread()} sin leer",
-                    title = { Wordmark() },
+                    title = { Box(Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Ver la portada", onClick = nav.openCover)) { Wordmark() } },
                     actions = {
                         IconBtn(Ic.Bookmark, "Guardados", { pages.saved() }, iconSize = 21.dp)
                         AccountButton(state) { nav.openMix() }
@@ -200,7 +184,7 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
 
                 if (visible.isNotEmpty()) Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     PillButton("Todo", feedSel == "all", { feedSel = "all" })
                     PillButton("Siguiendo", feedSel == "following", { feedSel = "following" })
@@ -268,7 +252,7 @@ private fun Welcome(state: AppState, actions: Actions, nav: Nav) {
 
 @Composable
 private fun WelcomeRow(n: Network, text: String, action: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(20.dp)
     Row(
         Modifier.fillMaxWidth().clip(shape).background(Nord.Surface).border(1.dp, Nord.Hairline, shape).padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -280,7 +264,7 @@ private fun WelcomeRow(n: Network, text: String, action: String, onClick: () -> 
             Text(text, style = Ty.small)
         }
         Box(
-            Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp),
+            Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(action, style = Ty.label.copy(color = Nord.Frost, fontWeight = FontWeight.SemiBold))
@@ -292,14 +276,14 @@ private fun WelcomeRow(n: Network, text: String, action: String, onClick: () -> 
 @Composable
 fun AccountButton(state: AppState, onClick: () -> Unit) {
     Box(
-        Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "Cuentas y mezcla", onClick = onClick),
+        Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Cuentas y mezcla", onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         val acc = state.account
         if (acc != null) {
             InitialAvatar(
                 (acc.displayName ?: acc.handle).take(1).uppercase(),
-                0xFF4C566A,
+                0xFF3B4654,
                 acc.avatar,
                 32.dp,
                 Modifier.border(1.dp, Nord.Line, CircleShape),

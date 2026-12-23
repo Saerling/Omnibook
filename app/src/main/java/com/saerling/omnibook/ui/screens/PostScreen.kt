@@ -1,5 +1,6 @@
 package com.saerling.omnibook.ui.screens
 
+import com.saerling.omnibook.ui.components.Selector
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -131,11 +132,10 @@ fun PostScreen(state: AppState, actions: Actions, nav: Nav, initial: Post, onBac
                 }
             }
             item {
-                Spacer(Modifier.fillMaxWidth().height(8.dp).background(Nord.Raised))
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Comentarios", style = Ty.title.copy(fontSize = 17.sp))
+                    Text("Comentarios", style = Ty.section)
                     Text("  " + fmt(post.replies), style = Ty.count, modifier = Modifier.weight(1f))
-                    Segmented(listOf("Destacados", "Recientes"), sort) { sort = it }
+                    Selector(listOf("Destacados", "Recientes"), sort, { sort = it }, Modifier.width(212.dp), container = Nord.Surface)
                 }
             }
             when {
@@ -170,10 +170,10 @@ fun PostScreen(state: AppState, actions: Actions, nav: Nav, initial: Post, onBac
         if (post.network.isWeb) {
             Box(
                 Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)
-                    .clip(RoundedCornerShape(27.dp)).background(Nord.Snow).clickable(role = Role.Button) { actions.open(post) }
-                    .padding(horizontal = 22.dp).height(52.dp),
+                    .clip(RoundedCornerShape(26.dp)).background(Nord.Snow).clickable(role = Role.Button) { actions.open(post) }
+                    .padding(horizontal = 24.dp).height(48.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text("Comentar en ${post.network.label}", style = Ty.label.copy(color = Nord.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)) }
+            ) { Text("Comentar en ${post.network.label}", style = Ty.label.copy(color = Nord.Bg, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)) }
         }
 
         if (canReply) {
@@ -198,8 +198,8 @@ fun PostScreen(state: AppState, actions: Actions, nav: Nav, initial: Post, onBac
                     }
                 }
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(27.dp)).background(Nord.Raised)
-                        .border(1.dp, Nord.Line, RoundedCornerShape(27.dp)).padding(start = 18.dp, end = 7.dp, top = 7.dp, bottom = 7.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(26.dp)).background(Nord.Raised)
+                        .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(1f)) {
@@ -245,31 +245,15 @@ private fun NetChip(post: Post) {
 }
 
 @Composable
-fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Nord.Surface).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        options.forEachIndexed { i, label ->
-            val on = i == selected
-            Box(
-                Modifier.height(34.dp).clip(RoundedCornerShape(9.dp)).background(if (on) Nord.Slate else Color.Transparent)
-                    .clickable(role = Role.Tab) { onSelect(i) }.padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(label, style = Ty.label.copy(color = if (on) Nord.Snow else Nord.Muted))
-            }
-        }
-    }
-}
-
-@Composable
 private fun Notice(text: String, action: String?, onAction: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(text, style = Ty.body.copy(color = Nord.Muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         if (action != null) {
             Spacer(Modifier.height(14.dp))
             Box(
-                Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(Nord.Snow).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 18.dp),
+                Modifier.height(48.dp).clip(RoundedCornerShape(22.dp)).background(Nord.Snow).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 18.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(action, style = Ty.label.copy(color = Nord.Ink, fontWeight = FontWeight.SemiBold)) }
+            ) { Text(action, style = Ty.label.copy(color = Nord.Bg, fontWeight = FontWeight.SemiBold)) }
         }
     }
 }
@@ -355,7 +339,7 @@ fun SaveSheet(visible: Boolean, state: AppState, actions: Actions, post: Post, o
                 Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(4.dp).clip(CircleShape).background(Nord.Dim))
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Guardar en…", style = Ty.title.copy(fontSize = 18.sp), modifier = Modifier.weight(1f))
-                    Box(Modifier.height(44.dp).clickable(role = Role.Button, onClick = onClose).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.height(48.dp).clickable(role = Role.Button, onClick = onClose).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
                         Text("Listo", style = Ty.label.copy(color = Nord.Frost, fontWeight = FontWeight.SemiBold, fontSize = 15.sp))
                     }
                 }
@@ -383,7 +367,7 @@ fun SaveSheet(visible: Boolean, state: AppState, actions: Actions, post: Post, o
                 }
                 if (naming) {
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 8.dp).height(52.dp).clip(RoundedCornerShape(16.dp)).background(Nord.Raised).padding(start = 16.dp, end = 6.dp),
+                        Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Nord.Raised).padding(start = 16.dp, end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.weight(1f)) {
@@ -401,11 +385,11 @@ fun SaveSheet(visible: Boolean, state: AppState, actions: Actions, post: Post, o
                                 naming = false
                             }.padding(horizontal = 14.dp),
                             contentAlignment = Alignment.Center,
-                        ) { Text("Crear", style = Ty.label.copy(color = Nord.Ink, fontWeight = FontWeight.SemiBold)) }
+                        ) { Text("Crear", style = Ty.label.copy(color = Nord.Bg, fontWeight = FontWeight.SemiBold)) }
                     }
                 } else {
                     Box(
-                        Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, Nord.Dim, RoundedCornerShape(16.dp))
+                        Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp).clip(RoundedCornerShape(24.dp)).border(1.dp, Nord.Dim, RoundedCornerShape(24.dp))
                             .clickable(role = Role.Button) { naming = true },
                         contentAlignment = Alignment.Center,
                     ) { Text("+ Nueva colección", style = Ty.label) }

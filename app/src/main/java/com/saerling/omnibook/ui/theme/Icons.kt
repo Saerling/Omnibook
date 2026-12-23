@@ -90,6 +90,8 @@ object Ic {
     val Pause by lazy { solid("pausa", rectPath(6f, 5f, 4f, 14f, 1f), rectPath(14f, 5f, 4f, 14f, 1f)) }
     val User by lazy { line("cuenta", circlePath(12f, 8f, 3.5f), "M5 20a7 7 0 0 1 14 0") }
     val Message by lazy { line("mensajes", "M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z", "M4.5 7.5l7.5 5.5 7.5-5.5") }
+    val Copy by lazy { line("copiar", rectPath(8.5f, 8.5f, 11f, 11f, 2.5f), "M15.5 8.5V7A2.5 2.5 0 0 0 13 4.5H7A2.5 2.5 0 0 0 4.5 7v6A2.5 2.5 0 0 0 7 15.5h1.5") }
+    val Quote by lazy { line("citar", "M10 7.5H6.5a1.5 1.5 0 0 0-1.5 1.5v3a1.5 1.5 0 0 0 1.5 1.5H10zM10 7.5v5c0 2.4-1.200 3.700-3.500 4.200", "M19 7.5h-3.5A1.5 1.5 0 0 0 14 9v3a1.500 1.500 0 0 0 1.500 1.500H19zM19 7.500v5c0 2.400-1.200 3.700-3.500 4.200") }
     val Trash by lazy { line("borrar", "M5 7h14", "M10 11v6M14 11v6", "M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12", "M9 7V5h6v2") }
     val Logout by lazy { line("salir", "M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3", "M10 17l5-5-5-5", "M15 12H4") }
     val Refresh by lazy { line("recargar", "M19.5 12a7.5 7.5 0 1 1-2.2-5.3", "M19.5 4.5v4h-4") }

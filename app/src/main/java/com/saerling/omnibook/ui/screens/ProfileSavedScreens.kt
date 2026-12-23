@@ -1,5 +1,7 @@
 package com.saerling.omnibook.ui.screens
 
+import com.saerling.omnibook.ui.components.Selector
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -202,7 +204,7 @@ fun SavedScreen(state: AppState, actions: Actions, onBack: () -> Unit) {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 6.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(Ic.ChevronLeft, "Volver", onBack, iconSize = 22.dp)
                 Spacer(Modifier.weight(1f))
-                Segmented(listOf("Lista", "Cuadrícula"), if (grid) 1 else 0) { grid = it == 1 }
+                Selector(listOf("Lista", "Cuadrícula"), if (grid) 1 else 0, { grid = it == 1 }, Modifier.width(200.dp), container = Nord.Surface)
             }
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp)) {
                 Text("Guardados", style = Ty.wordmark)
@@ -278,7 +280,7 @@ private fun SavedTile(i: SavedItem, modifier: Modifier, onOpen: () -> Unit) {
         Box {
             Thumb(p, Modifier.fillMaxWidth().aspectRatio(0.85f))
             Row(
-                Modifier.padding(10.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xBF111110)).padding(horizontal = 7.dp, vertical = 4.dp),
+                Modifier.padding(10.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x99000000)).padding(horizontal = 7.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {

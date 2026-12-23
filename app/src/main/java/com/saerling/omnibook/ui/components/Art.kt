@@ -31,8 +31,7 @@ import coil.compose.AsyncImage
 import com.saerling.omnibook.data.Art
 import com.saerling.omnibook.data.Palette
 import com.saerling.omnibook.data.Picture
-import com.saerling.omnibook.ui.theme.InterFamily
-import com.saerling.omnibook.ui.theme.MonoFamily
+import com.saerling.omnibook.ui.theme.GeistFamily
 import com.saerling.omnibook.ui.theme.Nord
 import kotlin.math.max
 
@@ -133,17 +132,17 @@ private fun DrawScope.map(tm: TextMeasurer) = viewBox(364f, 280f) {
     drawPath(RIVER, Color(0xFF5E81AC), style = Stroke(width = 3f, cap = StrokeCap.Round))
     drawPath(PEAKS, slate, style = Stroke(width = 2f, join = StrokeJoin.Round))
     listOf(Offset(186f, 104f), Offset(264f, 176f), Offset(140f, 198f)).forEach { drawCircle(Color(0xFFBF616A), 5f, it) }
-    label(tm, "ALDRA", 150f, 92f, 10f, ink, MonoFamily, spacing = 3f)
-    label(tm, "MIRE", 240f, 200f, 10f, ink, MonoFamily, spacing = 3f)
-    label(tm, "SOLEN", 104f, 224f, 10f, ink, MonoFamily, spacing = 3f)
-    label(tm, "VELMOR", 24f, 262f, 20f, ink, InterFamily, FontWeight.Bold, 6f)
+    label(tm, "ALDRA", 150f, 92f, 10f, ink, GeistFamily, spacing = 3f)
+    label(tm, "MIRE", 240f, 200f, 10f, ink, GeistFamily, spacing = 3f)
+    label(tm, "SOLEN", 104f, 224f, 10f, ink, GeistFamily, spacing = 3f)
+    label(tm, "VELMOR", 24f, 262f, 20f, ink, GeistFamily, FontWeight.Bold, 6f)
     drawPath(COMPASS, slate, style = Stroke(width = 1.5f))
 }
 
 private fun DrawScope.calendar(tm: TextMeasurer) = viewBox(150f, 188f) {
     drawRoundRect(Color(0xFFECEFF4), size = Size(150f, 188f), cornerRadius = CornerRadius(14f))
-    label(tm, "dic.", 17f, 38f, 22f, Color(0xFF2E3440), InterFamily, FontWeight.Bold)
-    label(tm, "2026 · 4 eventos", 17f, 55f, 9f, Color(0xFF4C566A), MonoFamily)
+    label(tm, "dic.", 17f, 38f, 22f, Color(0xFF2E3440), GeistFamily, FontWeight.Bold)
+    label(tm, "2026 · 4 eventos", 17f, 55f, 9f, Color(0xFF4C566A), GeistFamily)
     for (r in 0 until 6) {
         for (c in 0 until 7) {
             val color = when {
@@ -166,7 +165,7 @@ private fun DrawScope.schedule(tm: TextMeasurer) = viewBox(150f, 188f) {
     )
     rows.forEachIndexed { i, (time, width, color) ->
         val y = 25f + i * 40f
-        label(tm, time, 14f, y + 10f, 9f, Color(0xFFA7B1C2), MonoFamily)
+        label(tm, time, 14f, y + 10f, 9f, Color(0xFFA7B1C2), GeistFamily)
         drawRoundRect(Color(color), topLeft = Offset(52f, y), size = Size(width, 14f), cornerRadius = CornerRadius(5f))
         drawCircle(Color(0xFF616E88), 2.5f, Offset(138f, y + 7f))
     }
@@ -210,6 +209,6 @@ private fun DrawScope.phone(tm: TextMeasurer) = viewBox(336f, 189f) {
     drawRoundRect(green, topLeft = Offset(66f, 76f), size = Size(34f, 56f), cornerRadius = CornerRadius(5f), style = Stroke(width = 2f))
     drawRoundRect(green, topLeft = Offset(77f, 70f), size = Size(12f, 6f), cornerRadius = CornerRadius(2f))
     drawRoundRect(green, topLeft = Offset(70f, 110f), size = Size(26f, 18f), cornerRadius = CornerRadius(2f))
-    label(tm, "30 días", 148f, 94f, 34f, Color(0xFFECEFF4), InterFamily, FontWeight.Bold)
-    label(tm, "batería real", 150f, 122f, 13f, Color(0xFFEBCB8B), MonoFamily)
+    label(tm, "30 días", 148f, 94f, 34f, Color(0xFFECEFF4), GeistFamily, FontWeight.Bold)
+    label(tm, "batería real", 150f, 122f, 13f, Color(0xFFEBCB8B), GeistFamily)
 }

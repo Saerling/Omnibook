@@ -118,4 +118,4 @@ app/src/main/java/com/saerling/omnibook/
 - **Programar** (solo Bluesky): la publicación se guarda en el teléfono y sale a la hora elegida aunque cierres la app (necesita internet en ese momento).
 - **Videos de YouTube**: se reproducen con el reproductor oficial (embed) y nada de Omnibook se dibuja encima, como pide YouTube.
 - **La llave de firma** (`credentials/omnibook.keystore`, contraseña `android`) está en el repo a propósito, igual que en Rutas: sin ella GitHub no podría firmar cada versión con la misma llave, Android no dejaría actualizar y la huella SHA-1 de YouTube cambiaría. Sirve para uso personal; para publicar en Play Store habría que crear una llave privada aparte.
-- Tipografías Inter y JetBrains Mono, licencia SIL OFL (`app/src/main/assets/licencias`).
+- Tipografías Geist e Instrument Serif, licencia SIL OFL (`app/src/main/assets/licencias`).

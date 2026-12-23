@@ -1,5 +1,7 @@
 package com.saerling.omnibook.ui.screens
 
+import com.saerling.omnibook.ui.components.Selector
+import com.saerling.omnibook.ui.components.Refreshable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,10 +25,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -59,7 +59,6 @@ import com.saerling.omnibook.ui.components.FollowPill
 import com.saerling.omnibook.ui.components.IconBtn
 import com.saerling.omnibook.ui.components.InitialAvatar
 import com.saerling.omnibook.ui.components.NetBadge
-import com.saerling.omnibook.ui.components.PillButton
 import com.saerling.omnibook.ui.components.ScreenHeader
 import com.saerling.omnibook.ui.components.SectionTitle
 import com.saerling.omnibook.ui.components.TitleText
@@ -101,7 +100,6 @@ private fun sectionOf(t: Long, now: Long): String {
 private val Sections = listOf("Hoy", "Esta semana", "Antes")
 
 /** Actividad: menciones, respuestas, seguidores y reacciones de todas tus redes, agrupadas. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActivityScreen(state: AppState, actions: Actions, nav: Nav) {
     var kind by rememberSaveable { mutableStateOf("all") }
@@ -137,19 +135,15 @@ fun ActivityScreen(state: AppState, actions: Actions, nav: Nav) {
                 IconBtn(Ic.CheckAll, "Marcar todo como leído", { actions.markActivityRead() }, iconSize = 22.dp)
             },
         )
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .bottomLine(Nord.Line)
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Kinds.forEach { (id, label) -> PillButton(label, kind == id, { kind = id }) }
-        }
+        Selector(
+            Kinds.map { it.second },
+            Kinds.indexOfFirst { it.first == kind },
+            { kind = Kinds[it].first },
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
+        )
 
-        PullToRefreshBox(
-            isRefreshing = state.activityLoading,
+        Refreshable(
+            refreshing = state.activityLoading,
             onRefresh = { actions.loadActivity() },
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
@@ -167,13 +161,15 @@ fun ActivityScreen(state: AppState, actions: Actions, nav: Nav) {
                         ) {
                             webs.forEach { (n, url) ->
                                 Box(
-                                    Modifier.clip(RoundedCornerShape(19.dp)).background(Nord.Surface)
-                                        .clickable(role = Role.Button) { actions.openWebAt(n, url) }.padding(horizontal = 14.dp, vertical = 9.dp),
+                                    Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(Nord.Surface)
+                                        .clickable(role = Role.Button) { actions.openWebAt(n, url) }.padding(horizontal = 14.dp),
+                                    contentAlignment = Alignment.Center,
                                 ) { Text("Notificaciones de ${n.label}", style = Ty.label) }
                             }
                         }
                     }
                 }
+                if (kind == "all" && state.activity.isNotEmpty()) item(key = "reparto") { Split(state.activity) }
                 grouped.forEach { (title, list) ->
                     item(key = "seccion-$title") {
                         SectionTitle(title, Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 6.dp))
@@ -205,6 +201,30 @@ fun ActivityScreen(state: AppState, actions: Actions, nav: Nav) {
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 48.dp),
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Cuánto hay de cada cosa: una barra de tres partes con sus cifras. */
+@Composable
+private fun Split(items: List<ActivityItem>) {
+    val parts = Kinds.drop(1).map { (id, label) -> label to items.filter { matches(id, it) }.sumOf { it.actorCount.coerceAtLeast(1) } }
+    val inks = listOf(Nord.Frost, Nord.Snow, Nord.Dim)
+    Column(
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Nord.Surface).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        com.saerling.omnibook.ui.components.MixBar(parts.mapIndexed { i, p -> inks[i] to p.second }, height = 12.dp, gap = 4.dp, radius = 6.dp)
+        Row(Modifier.fillMaxWidth()) {
+            parts.forEachIndexed { i, (label, n) ->
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(inks[i]))
+                    Column {
+                        com.saerling.omnibook.ui.components.RollingText("$n", Ty.name)
+                        Text(label, style = Ty.metaSmall, maxLines = 1)
                     }
                 }
             }

@@ -1,5 +1,6 @@
 package com.saerling.omnibook.ui.screens
 
+import com.saerling.omnibook.ui.components.Refreshable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,10 +28,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,7 +56,7 @@ import com.saerling.omnibook.ui.components.IconBtn
 import com.saerling.omnibook.ui.components.NetBadge
 import com.saerling.omnibook.ui.components.PostCard
 import com.saerling.omnibook.ui.components.PrimaryButton
-import com.saerling.omnibook.ui.components.UnderlineTab
+import com.saerling.omnibook.ui.components.PillButton
 import com.saerling.omnibook.ui.isConnected
 import com.saerling.omnibook.ui.isSaved
 import com.saerling.omnibook.ui.tabKey
@@ -73,7 +72,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 /** Lo que deja libre el dock flotante al pie de la pantalla. */
-val DockSpace = 92.dp
+val DockSpace = 72.dp
 
 /**
  * Redes: cada red por separado. Bluesky y YouTube con su feed en el orden original;
@@ -118,7 +117,7 @@ fun NetworksScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 item(key = "titulo") {
-                    Text("Redes", style = Ty.wordmark.copy(fontSize = 22.sp), modifier = Modifier.padding(start = 6.dp, end = 6.dp))
+                    Text("Redes", style = Ty.heading, modifier = Modifier.padding(start = 6.dp, end = 6.dp))
                 }
                 items(order, key = { it.mono }) { n ->
                     NetPill(n, n == selected, if (n.isApi) state.unread(n) else 0) { onSelect(n) }
@@ -175,7 +174,6 @@ private fun NetPill(n: Network, selected: Boolean, unread: Int, onClick: () -> U
             Modifier
                 .clip(shape)
                 .background(if (selected) Nord.Snow else Nord.Surface)
-                .border(1.dp, if (selected) Nord.Snow else Nord.Hairline, shape)
                 .padding(start = 6.dp, end = 11.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -187,7 +185,7 @@ private fun NetPill(n: Network, selected: Boolean, unread: Int, onClick: () -> U
                 maxLines = 1,
             )
             if (unread > 0) {
-                Text("$unread", style = Ty.metaSmall.copy(color = if (selected) Nord.Slate else Nord.Frost, fontWeight = FontWeight.Bold))
+                Text("$unread", style = Ty.metaSmall.copy(color = if (selected) Nord.Bg.copy(alpha = 0.7f) else Nord.Frost, fontWeight = FontWeight.Bold))
             }
         }
     }
@@ -220,7 +218,6 @@ private fun ConnectCard(n: Network, state: AppState, actions: Actions, nav: Nav,
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NativeFeed(net: Network, state: AppState, actions: Actions, nav: Nav, modifier: Modifier) {
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -237,23 +234,22 @@ private fun NativeFeed(net: Network, state: AppState, actions: Actions, nav: Nav
 
     Column(modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            tabs.forEach { t -> UnderlineTab(t.label, t.id == tabId, { tabSel = t.id }) }
+            tabs.forEach { t -> PillButton(t.label, t.id == tabId, { tabSel = t.id }) }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Nord.Line))
         Row(
             Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(Ic.Info, null, tint = Nord.Muted, modifier = Modifier.size(13.dp))
-            Text("orden original de ${net.label} · ${state.unread(net)} sin leer", style = Ty.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Orden original de ${net.label}, ${state.unread(net)} sin leer", style = Ty.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
 
-        PullToRefreshBox(
-            isRefreshing = loadingTab,
+        Refreshable(
+            refreshing = loadingTab,
             onRefresh = {
                 actions.loadTab(net, tabId, true)
                 actions.markSeen(net)

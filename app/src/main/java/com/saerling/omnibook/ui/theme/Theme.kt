@@ -7,6 +7,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,7 +20,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.saerling.omnibook.R
 
-/** Una paleta completa: papel y tinta de día, noche cálida de noche, y un solo acento arcilla. */
+/** Una paleta completa: blanco y negro, y un solo acento, el azul de la luz del ícono. */
 private class Palette(
     val bg: Color, val surface: Color, val raised: Color, val slate: Color, val dim: Color,
     val snow: Color, val snow2: Color, val snow3: Color, val muted: Color,
@@ -31,27 +32,38 @@ private class Palette(
 )
 
 private val Day = Palette(
-    bg = Color(0xFFF6F3EE), surface = Color(0xFFFFFFFF), raised = Color(0xFFEFEAE2), slate = Color(0xFFE4DED4), dim = Color(0xFFC9C1B4),
-    snow = Color(0xFF1C1A17), snow2 = Color(0xFF2A2723), snow3 = Color(0xFF4A4640), muted = Color(0xFF6F6A62),
-    frost = Color(0xFFB4532E), teal = Color(0xFF2F7F74), blue = Color(0xFF9C4A28), blue2 = Color(0xFFC98A66), ink = Color(0xFFFFFFFF),
-    yellow = Color(0xFF9A6A12), orange = Color(0xFFC2643B), red = Color(0xFFB3261E), purple = Color(0xFF8A4A7A), green = Color(0xFF3E7D5A),
-    hairline = Color(0x141C1A17), line = Color(0x241C1A17), glassFlat = Color(0xEBF6F3EE), dockGlass = Color(0xEBF6F3EE),
-    glassTint = Color(0x66FAF7F2), glassStrong = Color(0xC4FAF7F2), glassRimTop = Color(0xE6FFFFFF), glassRimBottom = Color(0x59FFFFFF),
-    glassShine = Color(0x99FFFFFF), glassShadow = Color(0x2E3A2A1C), glassSelected = Color(0xA8FFFFFF),
+    bg = Color(0xFFEEF1F5), surface = Color(0xFFFFFFFF), raised = Color(0xFFE2E7EE), slate = Color(0xFFD3D9E2), dim = Color(0xFFB4BBC6),
+    snow = Color(0xFF0B0B0C), snow2 = Color(0xFF1B1C1F), snow3 = Color(0xFF3C4048), muted = Color(0xFF5B6069),
+    frost = Color(0xFF1F66A6), teal = Color(0xFF1F7A70), blue = Color(0xFF1B588F), blue2 = Color(0xFF6FA9DA), ink = Color(0xFFFFFFFF),
+    yellow = Color(0xFF8A5F0C), orange = Color(0xFF2F7FC4), red = Color(0xFFC0272D), purple = Color(0xFF7A4A8A), green = Color(0xFF2F7A52),
+    hairline = Color(0x120B0B0C), line = Color(0x1F0B0B0C), glassFlat = Color(0xEBF4F6F9), dockGlass = Color(0xEBF4F6F9),
+    glassTint = Color(0x73F7F9FC), glassStrong = Color(0xD9F7F9FC), glassRimTop = Color(0xE6FFFFFF), glassRimBottom = Color(0x59FFFFFF),
+    glassShine = Color(0x73FFFFFF), glassShadow = Color(0x260B1B33), glassSelected = Color(0xA8FFFFFF),
 )
 
 private val Night = Palette(
-    bg = Color(0xFF141311), surface = Color(0xFF1D1B18), raised = Color(0xFF26231F), slate = Color(0xFF3A3631), dim = Color(0xFF4F4A43),
-    snow = Color(0xFFEDE8E0), snow2 = Color(0xFFE2DCD2), snow3 = Color(0xFFC9C3B8), muted = Color(0xFFA39D93),
-    frost = Color(0xFFE07A50), teal = Color(0xFF7FD6C8), blue = Color(0xFFC9774F), blue2 = Color(0xFFE8B79A), ink = Color(0xFF141311),
-    yellow = Color(0xFFE8B86D), orange = Color(0xFFF07A6A), red = Color(0xFFF2867A), purple = Color(0xFFD79BC4), green = Color(0xFF7FD6B4),
-    hairline = Color(0x0FEDE8E0), line = Color(0x1AEDE8E0), glassFlat = Color(0xE6141311), dockGlass = Color(0xEB1D1B18),
-    glassTint = Color(0x7324211D), glassStrong = Color(0xC71E1C19), glassRimTop = Color(0x47FFFFFF), glassRimBottom = Color(0x12FFFFFF),
-    glassShine = Color(0x33FFFFFF), glassShadow = Color(0x73000000), glassSelected = Color(0x26FFFFFF),
+    bg = Color(0xFF000000), surface = Color(0xFF131316), raised = Color(0xFF1E1E22), slate = Color(0xFF34343A), dim = Color(0xFF4C4C54),
+    snow = Color(0xFFF5F5F7), snow2 = Color(0xFFE6E6EA), snow3 = Color(0xFFC6C6CC), muted = Color(0xFF9A9AA2),
+    frost = Color(0xFF9FD2F5), teal = Color(0xFF7FD6C8), blue = Color(0xFF6FB4E6), blue2 = Color(0xFFC4E3F9), ink = Color(0xFF0B1B33),
+    yellow = Color(0xFFE8B86D), orange = Color(0xFF9FD2F5), red = Color(0xFFF2867A), purple = Color(0xFFCFA3DC), green = Color(0xFF7FD6A4),
+    hairline = Color(0x12F5F5F7), line = Color(0x21F5F5F7), glassFlat = Color(0xE6131316), dockGlass = Color(0xEB1B1B1F),
+    glassTint = Color(0x731B1B1F), glassStrong = Color(0xD917171A), glassRimTop = Color(0x40FFFFFF), glassRimBottom = Color(0x12FFFFFF),
+    glassShine = Color(0x24FFFFFF), glassShadow = Color(0x73000000), glassSelected = Color(0x26FFFFFF),
+)
+
+/** Nord, el tema opcional. */
+private val NordNight = Palette(
+    bg = Color(0xFF2E3440), surface = Color(0xFF3B4252), raised = Color(0xFF434C5E), slate = Color(0xFF4C566A), dim = Color(0xFF616E88),
+    snow = Color(0xFFECEFF4), snow2 = Color(0xFFE5E9F0), snow3 = Color(0xFFD8DEE9), muted = Color(0xFFB3BCCC),
+    frost = Color(0xFF88C0D0), teal = Color(0xFF8FBCBB), blue = Color(0xFF81A1C1), blue2 = Color(0xFFB6D9E3), ink = Color(0xFF2E3440),
+    yellow = Color(0xFFEBCB8B), orange = Color(0xFF88C0D0), red = Color(0xFFE59AA1), purple = Color(0xFFCBA6C5), green = Color(0xFFA3BE8C),
+    hairline = Color(0x14ECEFF4), line = Color(0x24ECEFF4), glassFlat = Color(0xD9101012), dockGlass = Color(0xEB3B4252),
+    glassTint = Color(0x733B4252), glassStrong = Color(0xD9343B49), glassRimTop = Color(0x40FFFFFF), glassRimBottom = Color(0x12FFFFFF),
+    glassShine = Color(0x24FFFFFF), glassShadow = Color(0x59000000), glassSelected = Color(0x26FFFFFF),
 )
 
 /**
- * Colores de Omnibook. El nombre Nord se queda por historia: cada color es un estado,
+ * Colores de Omnibook. El nombre Nord se queda por historia (hoy Nord es solo el tema opcional): cada color es un estado,
  * así que al cambiar de claro a oscuro toda la app se vuelve a pintar sola.
  */
 object Nord {
@@ -121,14 +133,19 @@ object Nord {
         private set
 
     /** Negro de fotos y videos: igual en los dos modos. */
-    val Deep = Color(0xFF0B0B0A)
+    val Deep = Color(0xFF000000)
+    /** La tinta sobre la luz de la portada y del ícono: igual en todos los temas. */
+    val CoverInk = Color(0xFF0B1B33)
     /** Texto e íconos encima de fotos, videos o velos oscuros: igual en los dos modos. */
-    val OnMedia = Color(0xFFF3EFE7)
+    val OnMedia = Color(0xFFF5F5F7)
 
-    /** Cambia toda la paleta de una vez. */
-    fun apply(dark: Boolean) {
-        if (dark == isDark) return
-        val p = if (dark) Night else Day
+    private var current: Palette = Night
+
+    /** Cambia toda la paleta de una vez. [nord]: la noche se pinta con Nord en vez de negro. */
+    fun apply(dark: Boolean, nord: Boolean = false) {
+        val p = if (!dark) Day else if (nord) NordNight else Night
+        if (p === current) return
+        current = p
         isDark = dark
         Bg = p.bg; Surface = p.surface; Raised = p.raised; Slate = p.slate; Dim = p.dim
         Snow = p.snow; Snow2 = p.snow2; Snow3 = p.snow3; Muted = p.muted
@@ -140,35 +157,61 @@ object Nord {
     }
 }
 
-val InterFamily = FontFamily(
-    Font(R.font.inter_regular, FontWeight.Normal),
-    Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.inter_semibold, FontWeight.SemiBold),
-    Font(R.font.inter_bold, FontWeight.Bold),
+val GeistFamily = FontFamily(
+    Font(R.font.geist_regular, FontWeight.Normal),
+    Font(R.font.geist_medium, FontWeight.Medium),
+    Font(R.font.geist_semibold, FontWeight.SemiBold),
+    Font(R.font.geist_bold, FontWeight.Bold),
 )
 
-/** Instrument Serif: solo para los títulos de pantalla. */
+/** Instrument Serif, la letra de libro: portada, títulos y frases. */
 val SerifFamily = FontFamily(Font(R.font.instrumentserif_regular, FontWeight.Normal))
 
-val MonoFamily = FontFamily(
-    Font(R.font.jetbrainsmono_regular, FontWeight.Normal),
-    Font(R.font.jetbrainsmono_medium, FontWeight.Medium),
-    Font(R.font.jetbrainsmono_bold, FontWeight.Bold),
-)
+/** Cifras del mismo ancho: los números no bailan cuando cambian. */
+private const val TNUM = "tnum"
 
-/** Estilos de texto: Instrument Serif en los títulos e Inter para todo lo demás. */
+private fun geist(size: Float, line: Float, color: Color, weight: FontWeight = FontWeight.Normal, tnum: Boolean = false) =
+    TextStyle(fontFamily = GeistFamily, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, color = color, fontFeatureSettings = if (tnum) TNUM else null)
+
+private fun serif(size: Float, line: Float, color: Color) =
+    TextStyle(fontFamily = SerifFamily, fontWeight = FontWeight.Normal, fontSize = size.sp, lineHeight = line.sp, letterSpacing = (-0.01).em, color = color)
+
+/** Todos los estilos de una paleta: se arman una sola vez por tema, no en cada texto que se dibuja. */
+private class Styles {
+    val cover = serif(96f, 96f, Nord.CoverInk).copy(letterSpacing = (-0.03).em, fontFeatureSettings = "lnum")
+    val coverText = serif(19f, 24f, Nord.CoverInk).copy(letterSpacing = 0.em)
+    val wordmark = serif(36f, 40f, Nord.Snow)
+    val heading = serif(24f, 28f, Nord.Snow)
+    val meta = geist(12.5f, 16f, Nord.Muted, tnum = true)
+    val metaSmall = geist(12f, 15f, Nord.Muted, tnum = true)
+    val count = geist(12.5f, 15f, Nord.Muted, FontWeight.Medium, tnum = true)
+    val body = geist(16f, 23f, Nord.Snow2)
+    val bodySmall = geist(14f, 20f, Nord.Snow2)
+    val name = geist(15f, 19f, Nord.Snow, FontWeight.SemiBold)
+    val label = geist(14f, 18f, Nord.Snow3, FontWeight.Medium)
+    val section = serif(20f, 24f, Nord.Snow)
+    val title = geist(16f, 21f, Nord.Snow, FontWeight.SemiBold)
+    val small = geist(13.5f, 18.5f, Nord.Muted)
+}
+
+/** Estilos de texto: Instrument Serif en portada, títulos y secciones; Geist en filas, botones y datos. */
 object Ty {
-    val wordmark: TextStyle get() = TextStyle(fontFamily = SerifFamily, fontWeight = FontWeight.Normal, fontSize = 38.sp, lineHeight = 40.sp, letterSpacing = (-0.01).em, color = Nord.Snow)
-    val meta: TextStyle get() = TextStyle(fontFamily = InterFamily, fontSize = 12.5.sp, lineHeight = 16.sp, color = Nord.Muted)
-    val metaSmall: TextStyle get() = TextStyle(fontFamily = InterFamily, fontSize = 11.5.sp, lineHeight = 14.sp, color = Nord.Muted)
-    val count: TextStyle get() = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, lineHeight = 15.sp, color = Nord.Muted)
-    val body: TextStyle get() = TextStyle(fontFamily = InterFamily, fontSize = 15.5.sp, lineHeight = 22.5.sp, color = Nord.Snow2)
-    val bodySmall: TextStyle get() = TextStyle(fontFamily = InterFamily, fontSize = 13.5.sp, lineHeight = 19.sp, color = Nord.Snow2)
-    val name: TextStyle get() = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp, color = Nord.Snow)
-    val label: TextStyle get() = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 13.5.sp, lineHeight = 17.sp, color = Nord.Snow3)
-    val section: TextStyle get() = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 17.sp, color = Nord.Muted)
-    val title: TextStyle get() = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 21.sp, color = Nord.Snow)
-    val small: TextStyle get() = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, lineHeight = 18.sp, color = Nord.Muted)
+    // Depende de los colores del tema: al cambiar de tema se vuelve a armar una vez.
+    private val styles by derivedStateOf { Styles() }
+    val cover: TextStyle get() = styles.cover
+    val coverText: TextStyle get() = styles.coverText
+    val wordmark: TextStyle get() = styles.wordmark
+    val heading: TextStyle get() = styles.heading
+    val meta: TextStyle get() = styles.meta
+    val metaSmall: TextStyle get() = styles.metaSmall
+    val count: TextStyle get() = styles.count
+    val body: TextStyle get() = styles.body
+    val bodySmall: TextStyle get() = styles.bodySmall
+    val name: TextStyle get() = styles.name
+    val label: TextStyle get() = styles.label
+    val section: TextStyle get() = styles.section
+    val title: TextStyle get() = styles.title
+    val small: TextStyle get() = styles.small
 }
 
 @Composable
@@ -192,7 +235,7 @@ fun OmnibookTheme(content: @Composable () -> Unit) {
     }
     val typography = Typography(
         bodyLarge = Ty.body,
-        bodyMedium = Ty.body.copy(fontSize = 14.sp),
+        bodyMedium = Ty.bodySmall,
         labelLarge = Ty.label,
         titleMedium = Ty.title,
     )

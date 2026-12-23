@@ -47,7 +47,7 @@ import com.saerling.omnibook.ui.theme.Ty
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Hoja de versión nueva: qué cambió, la descarga con su avance y la instalación encima. */
+/** Panel de versión nueva: qué cambió, la descarga con su avance y la instalación encima. */
 @Composable
 fun UpdateSheet(state: AppState, actions: Actions) {
     val u = state.update
@@ -55,28 +55,7 @@ fun UpdateSheet(state: AppState, actions: Actions) {
     val busy = u.progress != null || u.installing
     BackHandler { actions.dismissUpdate() }
 
-    Box(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color(0x99101218))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Cerrar") {
-                    if (!busy) actions.dismissUpdate()
-                },
-        )
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .widthIn(max = 560.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .background(Nord.Surface)
-                .pointerInput(Unit) {}
-                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Nord.Dim))
+    GrowPanel({ if (!busy) actions.dismissUpdate() }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 AppMark()
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -136,7 +115,6 @@ fun UpdateSheet(state: AppState, actions: Actions) {
                 LinkText("Ver en GitHub", Ic.External) { actions.openUrl(r.page) }
             }
         }
-    }
 }
 
 @Composable
@@ -144,19 +122,12 @@ private fun Note(text: String) {
     Text(text, style = Ty.small.copy(color = Nord.Snow3, fontSize = 13.sp, lineHeight = 18.sp))
 }
 
-/** La marca de Omnibook en pequeño: la «o» con el punto de su logotipo. */
+/** El ícono de Omnibook en pequeño: el signo cortado sobre su luz. */
 @Composable
 private fun AppMark() {
-    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Nord.Bg), contentAlignment = Alignment.Center) {
-        Text("o", style = Ty.wordmark.copy(fontSize = 22.sp, lineHeight = 24.sp))
-        Box(
-            Modifier
-                .align(Alignment.Center)
-                .padding(start = 22.dp, top = 12.dp)
-                .size(5.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Nord.Frost),
-        )
+    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.saerling.omnibook.R.drawable.icono_luz), null, Modifier.fillMaxSize())
+        com.saerling.omnibook.ui.components.Signo(false, Modifier.size(26.dp))
     }
 }
 

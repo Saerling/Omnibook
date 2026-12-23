@@ -1,5 +1,12 @@
 package com.saerling.omnibook.ui
 
+import androidx.compose.ui.graphics.TransformOrigin
+import com.saerling.omnibook.ui.components.CoverText
+import com.saerling.omnibook.ui.components.LastTouch
+import com.saerling.omnibook.ui.components.Portada
+import com.saerling.omnibook.ui.components.growIn
+import com.saerling.omnibook.ui.components.shrinkOut
+import com.saerling.omnibook.ui.components.trackTouch
 import androidx.activity.compose.BackHandler
 import android.net.Uri
 import android.view.ViewGroup
@@ -23,9 +30,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -76,7 +81,8 @@ sealed interface Overlay {
 @Composable
 fun OmnibookRoot(vm: OmnibookViewModel, sharedText: String?) {
     val state by vm.state.collectAsStateWithLifecycle()
-    AppContent(state, vm, startOverlay = sharedText?.takeIf { it.isNotBlank() }?.let { Overlay.Publish(it) })
+    val shared = sharedText?.takeIf { it.isNotBlank() }
+    AppContent(state, vm, startOverlay = shared?.let { Overlay.Publish(it) }, startCover = shared == null)
 }
 
 /**
@@ -94,7 +100,11 @@ fun AppContent(
     forceWide: Boolean? = null,
     startNetwork: Network = Network.BLUESKY,
     startPage: Page? = null,
+    startCover: Boolean = false,
 ) {
+    // La portada: sola al abrir la app; después, al tocar el nombre en Inicio.
+    var cover by rememberSaveable { mutableStateOf(startCover) }
+    var coverAuto by rememberSaveable { mutableStateOf(startCover) }
     var tab by rememberSaveable { mutableStateOf(startTab) }
     var showMix by rememberSaveable { mutableStateOf(startOverlay is Overlay.Mix) }
     var publishOpen by remember { mutableStateOf(startOverlay is Overlay.Publish) }
@@ -158,6 +168,18 @@ fun AppContent(
     }
 
     val pageStack = remember { androidx.compose.runtime.mutableStateListOf<Page>().apply { if (startPage != null) add(startPage) } }
+    // De dónde nació cada cosa que se abrió: al cerrarla vuelve allá.
+    val origins = remember { HashMap<Any, TransformOrigin>() }
+    fun push(p: Page) {
+        origins[p] = LastTouch.origin
+        pageStack.add(p)
+    }
+    fun openPublish(args: Overlay.Publish) {
+        origins["publicar"] = LastTouch.origin
+        publishArgs = args
+        publishKey++
+        publishOpen = true
+    }
 
     fun goWeb(n: Network, url: String?) {
         pageStack.clear()
@@ -180,21 +202,17 @@ fun AppContent(
                 tab = Tab.SEARCH
             },
             compose = { t ->
-                publishArgs = Overlay.Publish(t, null)
-                publishKey++
-                publishOpen = true
+                openPublish(Overlay.Publish(t, null))
             },
             immersive = { immersive = it },
             image = { items, i -> if (items.isNotEmpty()) viewer = items to i },
-            post = { p -> if (p.network.isWeb && p.url != null && p.media == null && p.text.isBlank()) actions.open(p) else pageStack.add(Page.Detail(p)) },
-            profile = { a, n -> pageStack.add(Page.Profile(a, n)) },
-            saved = { pageStack.add(Page.Saved) },
-            inbox = { pageStack.add(Page.Inbox) },
-            chat = { a, id -> pageStack.add(Page.Chat(a, id)) },
+            post = { p -> if (p.network.isWeb && p.url != null && p.media == null && p.text.isBlank()) actions.open(p) else push(Page.Detail(p)) },
+            profile = { a, n -> push(Page.Profile(a, n)) },
+            saved = { push(Page.Saved) },
+            inbox = { push(Page.Inbox) },
+            chat = { a, id -> push(Page.Chat(a, id)) },
             quote = { p ->
-                publishArgs = Overlay.Publish("", com.saerling.omnibook.ui.screens.replyTarget(p).copy(quote = true))
-                publishKey++
-                publishOpen = true
+                openPublish(Overlay.Publish("", com.saerling.omnibook.ui.screens.replyTarget(p).copy(quote = true)))
             },
         )
     }
@@ -206,12 +224,13 @@ fun AppContent(
                     // Responder en esas redes se hace en su web, sobre la misma publicación.
                     goWeb(reply.network, reply.url)
                 } else {
-                    publishArgs = Overlay.Publish("", reply)
-                    publishKey++
-                    publishOpen = true
+                    openPublish(Overlay.Publish("", reply))
                 }
             },
-            openMix = { showMix = true },
+            openMix = {
+                origins["mezcla"] = LastTouch.origin
+                showMix = true
+            },
             openVideos = { id ->
                 videoId = id
                 tab = Tab.VIDEOS
@@ -224,7 +243,14 @@ fun AppContent(
                 showMix = false
                 publishOpen = false
             },
-            openLogin = { loginOpen = true },
+            openLogin = {
+                origins["entrar"] = LastTouch.origin
+                loginOpen = true
+            },
+            openCover = {
+                coverAuto = false
+                cover = true
+            },
             openWeb = { n, url -> goWeb(n, url) },
         )
     }
@@ -264,18 +290,19 @@ fun AppContent(
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
     val userDark = when (state.settings.theme) {
         com.saerling.omnibook.data.ThemeMode.LIGHT -> false
-        com.saerling.omnibook.data.ThemeMode.DARK -> true
+        com.saerling.omnibook.data.ThemeMode.DARK, com.saerling.omnibook.data.ThemeMode.NORD -> true
         com.saerling.omnibook.data.ThemeMode.SYSTEM -> systemDark
     }
     val dark = userDark || viewer != null || (tab == Tab.VIDEOS && pageStack.isEmpty() && !showMix && !publishOpen)
-    remember(dark) { Nord.apply(dark) }
+    val nord = state.settings.theme == com.saerling.omnibook.data.ThemeMode.NORD
+    remember(dark, nord) { Nord.apply(dark, nord) }
     val hostView = androidx.compose.ui.platform.LocalView.current
     androidx.compose.runtime.SideEffect {
         val activity = hostView.context.findActivity()
         if (activity != null) {
             androidx.core.view.WindowCompat.getInsetsController(activity.window, hostView).apply {
-                isAppearanceLightStatusBars = !dark
-                isAppearanceLightNavigationBars = !dark
+                isAppearanceLightStatusBars = !dark || cover
+                isAppearanceLightNavigationBars = !dark || cover
             }
         }
     }
@@ -289,7 +316,7 @@ fun AppContent(
         com.saerling.omnibook.ui.components.LocalBackdrop provides backdrop,
         com.saerling.omnibook.ui.components.LocalGlass provides state.settings.glass,
     ) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(Nord.Bg)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Nord.Bg).trackTouch()) {
         val wide = forceWide ?: (maxWidth >= 840.dp)
 
         val top = pageStack.lastOrNull()
@@ -316,9 +343,9 @@ fun AppContent(
             targetState = pageStack.size to top,
             transitionSpec = {
                 if (targetState.first > initialState.first) {
-                    (slideInHorizontally(tween(260)) { it } + fadeIn(tween(160))) togetherWith fadeOut(tween(200))
+                    growIn(targetState.second?.let { origins[it] } ?: LastTouch.origin) togetherWith fadeOut(tween(200))
                 } else {
-                    fadeIn(tween(120)) togetherWith (slideOutHorizontally(tween(240)) { it } + fadeOut(tween(240)))
+                    fadeIn(tween(120)) togetherWith shrinkOut(initialState.second?.let { origins[it] } ?: LastTouch.origin)
                 }
             },
             contentKey = { it.second },
@@ -339,8 +366,8 @@ fun AppContent(
 
         AnimatedVisibility(
             visible = showMix,
-            enter = slideInHorizontally { it } + fadeIn(),
-            exit = slideOutHorizontally { it } + fadeOut(),
+            enter = growIn(origins["mezcla"] ?: LastTouch.origin),
+            exit = shrinkOut(origins["mezcla"] ?: LastTouch.origin),
         ) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {}) {
                 MixScreen(state, actions, onBack = { showMix = false }, onConnect = nav.openLogin, onOpenWeb = { nav.openWeb(it, null) })
@@ -359,14 +386,14 @@ fun AppContent(
                 onSelect = nav.goTab,
                 activityDot = state.hasNewActivity(),
                 onCompose = { nav.openCompose(null) },
-                modifier = Modifier.navigationBarsPadding().padding(bottom = 18.dp),
+                modifier = Modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
             )
         }
 
         AnimatedVisibility(
             visible = publishOpen,
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
+            enter = growIn(origins["publicar"] ?: LastTouch.origin),
+            exit = shrinkOut(origins["publicar"] ?: LastTouch.origin),
         ) {
             key(publishKey) {
                 Box(Modifier.fillMaxSize().pointerInput(Unit) {}) {
@@ -408,9 +435,11 @@ fun AppContent(
         ) {
             ToastPill(
                 state.toast ?: lastToast,
-                Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (publishOpen) 96.dp else 92.dp),
+                Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 76.dp),
             )
         }
+
+        if (cover) Portada(state.coverText(), coverAuto) { cover = false }
 
         // Video a pantalla completa que pidió una web o el reproductor de YouTube.
         val full = web.fullscreen
@@ -429,6 +458,18 @@ fun AppContent(
             )
         }
     }
+    }
+}
+
+/** El dato de la portada: cuánto hay sin leer, o que ya leíste todo. */
+private fun AppState.coverText(): CoverText {
+    val nets = visible().size
+    val unread = totalUnread()
+    return when {
+        nets == 0 -> CoverText("¿Qué hay de nuevo?", "conecta tu primera red y míralo aquí", false)
+        unread > 0 -> CoverText("$unread", "sin leer, en $nets ${if (nets == 1) "red" else "redes"}", false)
+        loading -> CoverText("Hola", "buscando qué hay de nuevo", false)
+        else -> CoverText("Al día", "leíste todo", true)
     }
 }
 

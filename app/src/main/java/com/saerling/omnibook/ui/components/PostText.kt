@@ -89,7 +89,7 @@ fun PostText(post: Post, style: TextStyle, modifier: Modifier = Modifier, maxLin
     }
     Column(modifier) {
         val shown = if (showing && translated != null) translated.orEmpty() else text
-        val body = remember(shown, post.links, showing) { annotated(shown, if (showing) linksOf(shown, emptyList()) else linksOf(shown, post.links), post, pages) }
+        val body = remember(shown, post.links, showing, Nord.Frost) { annotated(shown, if (showing) linksOf(shown, emptyList()) else linksOf(shown, post.links), post, pages) }
         Text(body, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
         val l = lang
         if (l != null) {

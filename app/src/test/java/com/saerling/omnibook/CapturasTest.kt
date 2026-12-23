@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -13,6 +14,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.saerling.omnibook.data.AppRelease
 import com.saerling.omnibook.data.Network
 import com.saerling.omnibook.ui.AppContent
+import com.saerling.omnibook.ui.components.CoverText
+import com.saerling.omnibook.ui.components.Portada
 import com.saerling.omnibook.ui.AppState
 import com.saerling.omnibook.ui.NoActions
 import com.saerling.omnibook.ui.Overlay
@@ -67,6 +70,17 @@ class CapturasTest {
     @Test fun inicioOscuro() = capturar("01b-inicio-oscuro") {
         AppContent(state.copy(settings = state.settings.copy(theme = com.saerling.omnibook.data.ThemeMode.DARK)), NoActions)
     }
+
+    @Test fun portada() = capturar("00-portada") { Portada(CoverText("13", "sin leer, en 2 redes", false), auto = false) {} }
+
+    /** Ya leíste todo: el signo se junta y abre los ojos. */
+    @Test fun portadaAlDia() = capturar("00b-portada-al-dia") { Portada(CoverText("Al día", "leíste todo", true), auto = false) {} }
+
+    @Test fun inicioNord() = capturar("01c-inicio-nord") {
+        AppContent(state.copy(settings = state.settings.copy(theme = com.saerling.omnibook.data.ThemeMode.NORD)), NoActions)
+    }
+
+    @Test fun menu() = capturar("01d-menu-publicacion", { rule.onAllNodesWithContentDescription("Más opciones")[0].performClick() }) { AppContent(state, NoActions) }
 
     /** La primera vez, sin ninguna cuenta conectada. */
     private fun conHilo(): AppState {

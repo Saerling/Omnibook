@@ -218,26 +218,13 @@ fun ComposeScreen(
     }
 
     Box(Modifier.fillMaxSize().background(Nord.Bg)) {
-        val sheet = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-        Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(top = 14.dp)
-                .clip(sheet)
-                .background(Nord.Bg)
-                .border(1.dp, Nord.Hairline, sheet)
-                .windowInsetsPadding(bottomInsets),
-        ) {
-            Box(
-                Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Nord.Slate),
-            )
+        Column(Modifier.fillMaxSize().statusBarsPadding().windowInsetsPadding(bottomInsets)) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 6.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClose).padding(horizontal = 10.dp),
+                    Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onClose).padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text("Cancelar", style = Ty.label.copy(fontSize = 14.sp, color = Nord.Snow3))
@@ -249,16 +236,16 @@ fun ComposeScreen(
                     modifier = Modifier.weight(1f),
                 )
                 Box(
-                    Modifier.height(44.dp).clickable(enabled = !cannot, role = Role.Button, onClick = { publish() }),
+                    Modifier.height(48.dp).clickable(enabled = !cannot, role = Role.Button, onClick = { publish() }),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         pubLabel,
-                        style = Ty.label.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (cannot) Nord.Muted else Nord.Ink),
+                        style = Ty.label.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (cannot) Nord.Muted else Nord.Bg),
                         modifier = Modifier
                             .clip(RoundedCornerShape(16.dp))
-                            .background(if (cannot) Nord.Raised else Nord.Frost)
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .background(if (cannot) Nord.Raised else Nord.Snow)
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
                     )
                 }
             }
@@ -287,7 +274,7 @@ fun ComposeScreen(
                 }
 
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    InitialAvatar(meInitial, 0xFF4C566A, acc?.avatar, 40.dp)
+                    InitialAvatar(meInitial, 0xFF3B4654, acc?.avatar, 40.dp)
                     Column(Modifier.weight(1f)) {
                         Text(
                             "$meName · ${on.size} ${if (on.size == 1) "red" else "redes"}",
@@ -341,7 +328,7 @@ fun ComposeScreen(
                                         },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0xD92E3440)), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0xB3000000)), contentAlignment = Alignment.Center) {
                                         Icon(Ic.Close, null, tint = Nord.OnMedia, modifier = Modifier.size(12.dp))
                                     }
                                 }
@@ -372,7 +359,7 @@ fun ComposeScreen(
                     val tscope = androidx.compose.runtime.rememberCoroutineScope()
                     var translating by remember { mutableStateOf(false) }
                     Box(
-                        Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = draft.text.isNotBlank() && !translating, role = androidx.compose.ui.semantics.Role.Button) {
+                        Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).clickable(enabled = draft.text.isNotBlank() && !translating, role = androidx.compose.ui.semantics.Role.Button) {
                             translating = true
                             tscope.launch {
                                 val src = com.saerling.omnibook.data.Translate.detect(draft.text) ?: "es"
@@ -493,7 +480,7 @@ fun ComposeScreen(
                 }
                 if (apiTargets.isNotEmpty()) {
                     Box(
-                        Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onSeeFeed).padding(horizontal = 10.dp),
+                        Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onSeeFeed).padding(horizontal = 10.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text("Ver feed", style = Ty.label.copy(color = Nord.Frost, fontWeight = FontWeight.SemiBold))
@@ -517,7 +504,7 @@ fun ComposeScreen(
                     NetBadge(step, size = 22.dp, corner = 6.dp)
                     Text("Publicar en ${step.label}", style = Ty.title.copy(fontSize = 16.sp), modifier = Modifier.weight(1f))
                     Box(
-                        Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) {
+                        Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button) {
                             val done = webDone + step
                             webDone = done
                             // Si también elegiste la otra red, sigue su editor.
@@ -540,6 +527,7 @@ fun ComposeScreen(
         AlertDialog(
             onDismissRequest = { picking = false },
             containerColor = Nord.Surface,
+            shape = RoundedCornerShape(28.dp),
             title = { Text("¿A qué hora se publica?", style = Ty.title) },
             text = { TimePicker(state = tp) },
             confirmButton = {

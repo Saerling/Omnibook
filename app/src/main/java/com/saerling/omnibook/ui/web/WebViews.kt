@@ -1,5 +1,6 @@
 package com.saerling.omnibook.ui.web
 
+import androidx.compose.ui.graphics.toArgb
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -221,7 +222,7 @@ class WebViews(private val context: Context) {
     @SuppressLint("SetJavaScriptEnabled")
     private fun create(n: Network): WebView = WebView(context).apply {
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        setBackgroundColor(0xFF2E3440.toInt())
+        setBackgroundColor(com.saerling.omnibook.ui.theme.Nord.Bg.toArgb())
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.mediaPlaybackRequiresUserGesture = false

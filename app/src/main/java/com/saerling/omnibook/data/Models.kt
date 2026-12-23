@@ -256,7 +256,7 @@ data class MixSettings(
     val glass: GlassLevel = GlassLevel.NORMAL,
 )
 
-enum class ThemeMode(val label: String) { LIGHT("Claro"), DARK("Oscuro"), SYSTEM("Sistema") }
+enum class ThemeMode(val label: String) { SYSTEM("Sistema"), LIGHT("Claro"), DARK("Negro"), NORD("Nord") }
 
 enum class GlassLevel(val label: String) { OFF("Sin cristal"), SUBTLE("Sutil"), NORMAL("Normal"), STRONG("Intenso") }
 

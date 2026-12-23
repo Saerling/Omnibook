@@ -1,5 +1,6 @@
 package com.saerling.omnibook.ui.screens
 
+import com.saerling.omnibook.ui.components.Selector
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -99,7 +100,7 @@ private val Prefs = listOf(
 private val MoreNetworks = listOf("Mastodon", "Reddit", "Tumblr", "Pinterest", "LinkedIn")
 
 private fun Modifier.card(): Modifier {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(20.dp)
     return this.fillMaxWidth().clip(shape).background(Nord.Surface).border(1.dp, Nord.Hairline, shape)
 }
 
@@ -211,20 +212,11 @@ fun MixScreen(
                 SectionTitle("Apariencia", Modifier.padding(start = 2.dp, top = 8.dp))
                 Column(Modifier.card().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Tema", style = Ty.name)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        com.saerling.omnibook.data.ThemeMode.entries.forEach { m ->
-                            com.saerling.omnibook.ui.components.PillButton(m.label, s.theme == m, { actions.setTheme(m) })
-                        }
-                    }
+                    val themes = com.saerling.omnibook.data.ThemeMode.entries
+                    Selector(themes.map { it.label }, themes.indexOf(s.theme), { actions.setTheme(themes[it]) })
                     Text("Cristal líquido", style = Ty.name, modifier = Modifier.padding(top = 8.dp))
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        com.saerling.omnibook.data.GlassLevel.entries.forEach { g ->
-                            com.saerling.omnibook.ui.components.PillButton(g.label, s.glass == g, { actions.setGlass(g) })
-                        }
-                    }
+                    val glasses = com.saerling.omnibook.data.GlassLevel.entries
+                    Selector(glasses.map { it.label }, glasses.indexOf(s.glass), { actions.setGlass(glasses[it]) })
                     Text("Las barras flotantes desenfocan y doblan lo que hay detrás. El desenfoque necesita Android 12 y la lente, Android 13.", style = Ty.small)
                 }
 
@@ -342,7 +334,7 @@ fun MixScreen(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     MoreNetworks.forEach { name ->
                         Box(
-                            Modifier.height(44.dp).clickable(role = Role.Button, onClickLabel = "Añadir $name") { unavailable = name },
+                            Modifier.height(48.dp).clickable(role = Role.Button, onClickLabel = "Añadir $name") { unavailable = name },
                             contentAlignment = Alignment.Center,
                         ) {
                             Row(
@@ -381,6 +373,7 @@ fun MixScreen(
         AlertDialog(
             onDismissRequest = { unavailable = null },
             containerColor = Nord.Surface,
+            shape = RoundedCornerShape(28.dp),
             title = { Text("$name todavía no está disponible", style = Ty.title) },
             text = {
                 Text(
@@ -420,7 +413,7 @@ private fun UpdateCard(state: AppState, actions: Actions) {
 @Composable
 private fun SmallTextButton(label: String, onClick: () -> Unit) {
     Box(
-        Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp),
+        Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = Ty.label.copy(color = Nord.Frost, fontWeight = FontWeight.SemiBold))
@@ -442,7 +435,7 @@ private fun YouTubeCard(state: AppState, onConnect: () -> Unit, onDisconnect: ()
                 Text("YouTube · conectado", style = Ty.meta, maxLines = 1)
             }
             Row(
-                Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onDisconnect).padding(horizontal = 10.dp),
+                Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onDisconnect).padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -486,13 +479,13 @@ private fun AccountCard(state: AppState, onConnect: () -> Unit, onLogout: () -> 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            InitialAvatar((acc.displayName ?: acc.handle).take(1).uppercase(), 0xFF4C566A, acc.avatar, 40.dp)
+            InitialAvatar((acc.displayName ?: acc.handle).take(1).uppercase(), 0xFF3B4654, acc.avatar, 40.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(acc.displayName ?: acc.handle, style = Ty.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("@${acc.handle} · conectada", style = Ty.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(
-                Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onLogout).padding(horizontal = 10.dp),
+                Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onLogout).padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {

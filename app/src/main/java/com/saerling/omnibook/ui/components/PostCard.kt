@@ -1,5 +1,7 @@
 package com.saerling.omnibook.ui.components
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,7 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -79,13 +80,19 @@ fun PostCard(
     detail: Boolean = false,
 ) {
     val pages = LocalPageNav.current
-    val shape = RoundedCornerShape(if (compact) 16.dp else 24.dp)
+    val shape = RoundedCornerShape(if (compact) 16.dp else 20.dp)
     val pad = if (compact) 12.dp else 16.dp
     var revealed by remember(post.id) { mutableStateOf(false) }
     val hidden = blur && post.sensitive && !revealed
+    val swipe = rememberSwipe(
+        // A la derecha guarda; a la izquierda responde.
+        onRight = { actions.toggleSave(post) },
+        onLeft = { if (post.network.isWeb) onReply(post) else pages.post(post) },
+    )
     Column(
         modifier
             .fillMaxWidth()
+            .then(if (detail || compact) Modifier else Modifier.swipeActions(swipe, if (saved) Ic.BookmarkFilled else Ic.Bookmark, Ic.Reply))
             .clip(shape)
             .background(Nord.Surface)
             .then(if (detail) Modifier else Modifier.clickable(onClickLabel = "Abrir publicación") { pages.post(post) })
@@ -93,7 +100,7 @@ fun PostCard(
     ) {
         val reposter = post.repostedBy
         if (reposter != null) RepostLine(reposter, compact)
-        Header(post, actions, showBadge, compact)
+        Header(post, actions, showBadge, compact, saved, onReply)
         Spacer(Modifier.height(8.dp))
         PostBody(post, actions, compact, hidden, { revealed = true }, pad, onVideo)
         if (post.alsoOn.isNotEmpty()) AlsoOn(post.alsoOn)
@@ -114,7 +121,7 @@ private fun RepostLine(name: String, compact: Boolean) {
 }
 
 @Composable
-private fun Header(post: Post, actions: Actions, showBadge: Boolean, compact: Boolean) {
+private fun Header(post: Post, actions: Actions, showBadge: Boolean, compact: Boolean, saved: Boolean, onReply: (Post) -> Unit) {
     val pages = LocalPageNav.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)) {
         Avatar(post.author, if (compact) 28.dp else 38.dp, Modifier.clip(CircleShape).clickable(onClickLabel = "Ver perfil") { pages.profile(post.author, post.network) })
@@ -138,50 +145,105 @@ private fun Header(post: Post, actions: Actions, showBadge: Boolean, compact: Bo
                 )
             }
         }
-        MoreMenu(post, actions)
+        MoreMenu(post, actions, saved, onReply)
+    }
+}
+
+/** Lo que se puede hacer con una publicación: lo más usado en botones redondos arriba y el resto en lista. */
+@Composable
+private fun MoreMenu(post: Post, actions: Actions, saved: Boolean, onReplyWeb: (Post) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconBtn(Ic.Dots, "Más opciones", { open = true }, modifier = Modifier.offset(x = 14.dp), tint = Nord.Muted, iconSize = 18.dp)
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            shape = RoundedCornerShape(20.dp),
+            containerColor = Nord.Surface,
+            border = androidx.compose.foundation.BorderStroke(1.dp, Nord.Hairline),
+        ) { MenuContent(post, actions, saved, onReplyWeb) { open = false } }
     }
 }
 
 @Composable
-private fun MoreMenu(post: Post, actions: Actions) {
-    var open by remember { mutableStateOf(false) }
+private fun MenuContent(post: Post, actions: Actions, saved: Boolean, onReplyWeb: (Post) -> Unit, close: () -> Unit) {
+    val pages = LocalPageNav.current
     val clipboard = LocalClipboardManager.current
-    Box {
-        IconBtn(Ic.Dots, "Más opciones", { open = true }, modifier = Modifier.offset(x = 12.dp), tint = Nord.Muted, iconSize = 18.dp)
-        val pages = LocalPageNav.current
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Nord.Raised) {
-            DropdownMenuItem(text = { Text("Ver publicación") }, onClick = { open = false; pages.post(post) })
-            DropdownMenuItem(text = { Text("Ver perfil de ${post.author.name}") }, onClick = { open = false; pages.profile(post.author, post.network) })
-            DropdownMenuItem(text = { Text("Publicar en mis redes") }, onClick = {
-                open = false
-                pages.compose(listOfNotNull(post.url).joinToString("") { "\n\n$it" })
-            })
-            if (post.network == Network.BLUESKY) {
-                if (post.ref != null) DropdownMenuItem(text = { Text("Citar") }, onClick = { open = false; pages.quote(post) })
-                val did = post.author.did
-                if (!post.mine && did != null) {
-                    DropdownMenuItem(text = { Text("Enviar mensaje a ${post.author.name}") }, onClick = { open = false; pages.chat(post.author, null) })
-                    DropdownMenuItem(text = { Text("Silenciar a ${post.author.name}") }, onClick = { open = false; actions.mute(post.author, post.network) })
-                }
-                if (post.mine) DropdownMenuItem(text = { Text("Borrar publicación", color = Nord.Red) }, onClick = { open = false; actions.deletePost(post) })
+    val buzz = rememberBuzz()
+    val bluesky = post.network == Network.BLUESKY
+    val url = post.url
+    fun then(f: () -> Unit): () -> Unit = {
+        close()
+        f()
+    }
+    fun copy(text: String, note: String) {
+        clipboard.setText(AnnotatedString(text))
+        buzz.save()
+        actions.toast(note)
+    }
+    Column(Modifier.width(296.dp).padding(horizontal = 8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Avatar(post.author, 36.dp)
+            Column(Modifier.weight(1f)) {
+                Text(post.author.name, style = Ty.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(post.author.handle, style = Ty.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            DropdownMenuItem(text = { Text("Abrir en ${post.network.label}") }, onClick = { open = false; actions.open(post) })
-            DropdownMenuItem(text = { Text("Compartir") }, onClick = { open = false; actions.share(post) })
-            if (post.text.isNotBlank()) DropdownMenuItem(text = { Text("Copiar texto") }, onClick = {
-                open = false
-                clipboard.setText(AnnotatedString(post.text))
-                actions.toast("Texto copiado")
+            if (url != null) IconBtn(Ic.Copy, "Copiar enlace", then { copy(url, "Enlace copiado") })
+        }
+        val round = buildList {
+            add(Round(Ic.Reply, "Responder") { if (post.network.isWeb) onReplyWeb(post) else pages.post(post) })
+            if (!post.network.isWeb && post.network != Network.YOUTUBE) add(Round(Ic.Repost, if (post.reposted) "Quitar" else "Republicar", post.reposted) {
+                if (!post.reposted) buzz.on()
+                actions.toggleRepost(post)
             })
-            val url = post.url
-            if (url != null) {
-                DropdownMenuItem(text = { Text("Copiar enlace") }, onClick = {
-                    open = false
-                    clipboard.setText(AnnotatedString(url))
-                    actions.toast("Enlace copiado")
-                })
+            if (bluesky && post.ref != null) add(Round(Ic.Quote, "Citar") { pages.quote(post) })
+            add(Round(if (saved) Ic.BookmarkFilled else Ic.Bookmark, if (saved) "Guardado" else "Guardar", saved) { buzz.save(); actions.toggleSave(post) })
+            add(Round(Ic.Share, "Compartir") { actions.share(post) })
+            add(Round(if (post.liked) Ic.HeartFilled else Ic.Heart, "Me gusta", post.liked) { buzz.choose(); actions.toggleLike(post) })
+            add(Round(Ic.User, "Perfil") { pages.profile(post.author, post.network) })
+            add(Round(Ic.External, "Abrir") { actions.open(post) })
+        }
+        round.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth()) {
+                row.forEach { r -> RoundAction(r, Modifier.weight(1f)) { close(); r.run() } }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+        Box(Modifier.padding(horizontal = 8.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(Nord.Hairline))
+        MenuRow("Ver publicación", then { pages.post(post) })
+        MenuRow("Publicar en mis redes", then { pages.compose(url?.let { "\n\n$it" }.orEmpty()) })
+        if (post.text.isNotBlank()) MenuRow("Copiar texto", then { copy(post.text, "Texto copiado") })
+        if (bluesky && !post.mine && post.author.did != null) {
+            MenuRow("Enviar mensaje a ${post.author.name}", then { pages.chat(post.author, null) })
+            MenuRow("Silenciar a ${post.author.name}", then { actions.mute(post.author, post.network) })
+        }
+        if (bluesky && post.mine) MenuRow("Borrar publicación", then { actions.deletePost(post) }, Nord.Red)
     }
+}
+
+private class Round(val icon: ImageVector, val label: String, val on: Boolean = false, val run: () -> Unit)
+
+@Composable
+private fun RoundAction(r: Round, modifier: Modifier, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    Column(
+        modifier.clickable(src, null, role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(Modifier.pressBounce(src).size(48.dp).clip(CircleShape).background(if (r.on) Nord.Snow else Nord.Raised), contentAlignment = Alignment.Center) {
+            Icon(r.icon, null, tint = if (r.on) Nord.Bg else Nord.Snow, modifier = Modifier.size(20.dp))
+        }
+        Text(r.label, style = Ty.metaSmall.copy(color = Nord.Snow3), maxLines = 1)
+    }
+}
+
+@Composable
+private fun MenuRow(label: String, onClick: () -> Unit, color: Color = Nord.Snow) {
+    Box(
+        Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) { Text(label, style = Ty.label.copy(color = color), maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
 @Composable
@@ -377,7 +439,7 @@ private fun Sensitive(hidden: Boolean, onReveal: () -> Unit, content: @Composabl
                 Modifier
                     .matchParentSize()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xE63B4252))
+                    .background(Color(0xD9101012))
                     .clickable(onClickLabel = "Ver contenido sensible", onClick = onReveal),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -395,9 +457,9 @@ private fun AlsoOn(nets: List<Network>) {
     Row(
         Modifier
             .padding(top = 10.dp)
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(Nord.Raised)
-            .padding(start = 7.dp, end = 9.dp, top = 5.dp, bottom = 5.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -409,17 +471,19 @@ private fun AlsoOn(nets: List<Network>) {
 
 @Composable
 private fun CountButton(icon: ImageVector, count: String, description: String, tint: Color, compact: Boolean, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
     Row(
         Modifier
-            .height(44.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClickLabel = description, role = Role.Button, onClick = onClick)
+            .height(48.dp)
+            .pressBounce(src, 0.88f)
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(src, null, onClickLabel = description, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (compact) 6.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 6.dp),
     ) {
         Icon(icon, description, tint = tint, modifier = Modifier.size(if (compact) 16.dp else 19.dp))
-        Text(count, style = Ty.count.copy(color = tint, fontSize = if (compact) 11.sp else 12.sp))
+        RollingText(count, Ty.count.copy(color = tint, fontSize = if (compact) 12.sp else 13.sp))
     }
 }
 
@@ -428,12 +492,17 @@ private fun ActionRow(post: Post, actions: Actions, saved: Boolean, compact: Boo
     val pages = LocalPageNav.current
     // En las redes por API, «responder» abre la publicación con sus comentarios; en las web, su web.
     val onReply: (Post) -> Unit = { if (it.network.isWeb) onReplyWeb(it) else pages.post(it) }
+    val buzz = rememberBuzz()
+    val like = {
+        if (!post.liked) buzz.on()
+        actions.toggleLike(post)
+    }
     Row(Modifier.fillMaxWidth().bleed(8.dp).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         val heartFirst = post.network == Network.INSTAGRAM || post.network == Network.TIKTOK || post.network == Network.YOUTUBE
         val likeTint = if (post.liked) Nord.Red else Nord.Muted
         val likeIcon = if (post.liked) Ic.HeartFilled else Ic.Heart
         if (heartFirst) {
-            CountButton(likeIcon, fmt(post.likes), "Me gusta, ${post.likes}", likeTint, compact) { actions.toggleLike(post) }
+            CountButton(likeIcon, fmt(post.likes), "Me gusta, ${post.likes}", likeTint, compact) { like() }
             CountButton(Ic.Reply, fmt(post.replies), "Comentar, ${post.replies}", Nord.Muted, compact) { onReply(post) }
         } else {
             CountButton(Ic.Reply, fmt(post.replies), "Responder, ${post.replies}", Nord.Muted, compact) { onReply(post) }
@@ -444,7 +513,7 @@ private fun ActionRow(post: Post, actions: Actions, saved: Boolean, compact: Boo
                 if (post.reposted) Nord.Green else Nord.Muted,
                 compact,
             ) { actions.toggleRepost(post) }
-            CountButton(likeIcon, fmt(post.likes), "Me gusta, ${post.likes}", likeTint, compact) { actions.toggleLike(post) }
+            CountButton(likeIcon, fmt(post.likes), "Me gusta, ${post.likes}", likeTint, compact) { like() }
         }
         val views = post.views
         if (views != null && !compact) {
@@ -457,7 +526,7 @@ private fun ActionRow(post: Post, actions: Actions, saved: Boolean, compact: Boo
         val thread = post.threadSize
         if (thread != null) {
             Box(
-                Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { pages.post(post) }.padding(horizontal = 8.dp),
+                Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button) { pages.post(post) }.padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text("Ver hilo · $thread", style = Ty.label.copy(color = Nord.Frost, fontSize = 12.sp))
@@ -466,7 +535,10 @@ private fun ActionRow(post: Post, actions: Actions, saved: Boolean, compact: Boo
             IconBtn(
                 if (saved) Ic.BookmarkFilled else Ic.Bookmark,
                 if (saved) "Quitar de guardados" else "Guardar",
-                { actions.toggleSave(post) },
+                {
+                    if (!saved) buzz.save()
+                    actions.toggleSave(post)
+                },
                 tint = if (saved) Nord.Frost else Nord.Muted,
                 iconSize = if (compact) 16.dp else 19.dp,
             )
