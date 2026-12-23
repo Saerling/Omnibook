@@ -1,0 +1,45 @@
+name: Medir consumo
+# Compila dos versiones y las mide con el mismo método en el mismo emulador.
+on:
+  workflow_dispatch:
+    inputs:
+      antes: { description: "Commit o etiqueta de antes", default: "bc31e48855689a0b4694268be2137936d83bfcef" }
+  push:
+    branches: [main]
+    paths: [".github/workflows/consumo.yml", "herramientas/**"]
+permissions: { contents: read }
+concurrency: { group: consumo, cancel-in-progress: true }
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ahora }
+      - uses: actions/checkout@v4
+        with: { path: antes, ref: "${{ inputs.antes || 'bc31e48855689a0b4694268be2137936d83bfcef' }}" }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+      - name: Compilar las dos
+        run: |
+          for v in antes ahora; do (cd $v && gradle :app:assembleRelease --no-daemon -q && cp app/build/outputs/apk/release/app-release.apk ../$v.apk); done
+      - name: Permitir KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          script: bash ahora/herramientas/medir.sh antes.apk ahora.apk
+      - name: Resumen
+        if: always()
+        run: '[ -f medicion.csv ] && { echo "| Versión | Medida | Valor |"; echo "|---|---|---|"; tail -n +2 medicion.csv | sed "s/^/| /; s/,/ | /g; s/$/ |/"; } >> "$GITHUB_STEP_SUMMARY"'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: medicion, path: "medicion.csv\npantalla-*.png\nfallos-*.txt" }
