@@ -34,7 +34,7 @@ class AppContainer(context: Context) {
     /** Lo que tiene que terminar aunque la pantalla se cierre (guardar ajustes). */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val harvester = Harvester(app)
-    val webSources: Map<Network, WebFeedSource> = Network.webs.associateWith { n -> WebFeedSource(n, harvester) { webReads.mark(n) } }
+    val webSources: Map<Network, WebFeedSource> = Network.webs.associateWith { WebFeedSource(it, harvester) }
 
     /** Webs con sesión (o TikTok, que muestra «Para ti» sin cuenta). Lo actualiza el ViewModel. */
     @Volatile
@@ -77,7 +77,7 @@ class AppContainer(context: Context) {
 /** Cuándo se leyó por última vez cada web: abrir la app otra vez enseguida no las vuelve a cargar. */
 class WebReads(context: Context) {
     private val prefs by lazy { context.getSharedPreferences("lecturas", Context.MODE_PRIVATE) }
-    fun mark(n: Network) = prefs.edit().putLong(n.mono, System.currentTimeMillis()).apply()
+    fun mark(n: Network, at: Long) = prefs.edit().putLong(n.mono, at).apply()
     fun recent(n: Network): Boolean = System.currentTimeMillis() - prefs.getLong(n.mono, 0L) in 0..FRESH_MS
 
     private companion object {

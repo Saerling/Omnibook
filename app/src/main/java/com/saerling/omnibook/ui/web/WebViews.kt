@@ -66,8 +66,11 @@ class WebViews(private val context: Context) {
     var onExternal: (String) -> Unit = {}
     var onMessage: (String) -> Unit = {}
 
+    /** El tema que eligió la persona (Videos y el visor van siempre de noche, y las webs no deben seguirlos). */
+    var dark = false
+
     fun view(n: Network): WebView = views.getOrPut(n) {
-        darkOf[n] = com.saerling.omnibook.ui.theme.Nord.isDark
+        darkOf[n] = dark
         create(n)
     }
 
@@ -112,7 +115,6 @@ class WebViews(private val context: Context) {
 
     /** Al cambiar de tema, las webs que no están en pantalla se cierran y vuelven a nacer con el tema nuevo. */
     fun themeChanged() {
-        val dark = com.saerling.omnibook.ui.theme.Nord.isDark
         views.filter { (n, _) -> n !in owners && darkOf[n] != dark }.forEach { (n, v) ->
             views.remove(n)
             canGoBack.remove(n)
@@ -209,8 +211,7 @@ class WebViews(private val context: Context) {
 
     fun destroy() {
         // Que la próxima pantalla (o el reproductor de YouTube) no herede los temporizadores congelados.
-        if (timersPaused) views.values.firstOrNull()?.resumeTimers()
-        timersPaused = false
+        wake()
         views.values.forEach { v ->
             (v.parent as? ViewGroup)?.removeView(v)
             v.destroy()
@@ -237,7 +238,7 @@ class WebViews(private val context: Context) {
     private fun userAgent(n: Network): String? = if (n in desktop) DESKTOP_UA else mobileUa
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun create(n: Network): WebView = WebView(ContextThemeWrapper(context, if (com.saerling.omnibook.ui.theme.Nord.isDark) R.style.Web_Oscuro else R.style.Web_Claro)).apply {
+    private fun create(n: Network): WebView = WebView(ContextThemeWrapper(context, if (dark) R.style.Web_Oscuro else R.style.Web_Claro)).apply {
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setBackgroundColor(com.saerling.omnibook.ui.theme.Nord.Bg.toArgb())
         settings.javaScriptEnabled = true

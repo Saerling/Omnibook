@@ -109,7 +109,7 @@ data class AppState(
     internal val fresh: Map<Network, Int> by lazy(LazyThreadSafetyMode.NONE) {
         pools.mapValues { (n, list) ->
             val since = settings.seenAt[n] ?: 0L
-            list.count { it.createdAt > since && it.id !in readIds }
+            list.count { it.createdAt > since && it.id !in readIds && com.saerling.omnibook.data.Mixer.shows(it, settings) }
         }
     }
 }
@@ -124,7 +124,8 @@ fun AppState.isConnected(n: Network): Boolean = when (n) {
 /** Las redes que aportan publicaciones a Omnibook (feed mezclado, búsqueda, actividad). */
 fun AppState.visible(): List<Network> = Network.entries.filter { isConnected(it) }
 fun AppState.unread(n: Network): Int = if (!isConnected(n)) 0 else (fresh[n] ?: 0).coerceAtMost(99)
-fun AppState.totalUnread(): Int = visible().sumOf { unread(it) }
+/** Lo que falta por leer en Inicio: las redes apagadas o en cero de la mezcla no cuentan. */
+fun AppState.totalUnread(): Int = visible().filter { it in settings.enabled && (settings.weights[it] ?: 0) > 0 }.sumOf { unread(it) }
 fun AppState.hasNewActivity(): Boolean = !activityRead && activity.any { it.isNew }
 fun AppState.isSaved(p: Post): Boolean = p.id in settings.saved
 fun tabKey(n: Network, tabId: String?): String = "${n.mono}|${tabId ?: ""}"

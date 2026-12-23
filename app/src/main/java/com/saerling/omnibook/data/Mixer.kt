@@ -120,6 +120,16 @@ object Mixer {
         return keys.any { t.contains(it) }
     }
 
+    /** Lo que Inicio muestra: sin anuncios, y sin republicaciones si las ocultaste. */
+    fun shows(p: Post, s: MixSettings): Boolean = (!s.hideReposts || p.repostedBy == null) && !p.sponsored
+
+    /** Las mismas publicaciones en otras redes: Inicio las une en una tarjeta, así que se leen juntas. */
+    fun twins(posts: List<Post>, pools: Map<Network, List<Post>>): Set<String> = buildSet {
+        for (p in posts) for ((n, list) in pools) {
+            if (n != p.network) list.forEach { q -> if (sameAuthor(p.author, q.author) && similar(p.text, q.text)) add(q.id) }
+        }
+    }
+
     fun mix(
         pools: Map<Network, List<Post>>,
         s: MixSettings,
@@ -128,7 +138,7 @@ object Mixer {
         now: Long,
     ): List<Post> {
         var all = pools.filterKeys { it in sources && it in s.enabled && (s.weights[it] ?: 0) > 0 }.values.flatten()
-        all = all.filter { p -> (!s.hideReposts || p.repostedBy == null) && !p.sponsored }
+        all = all.filter { shows(it, s) }
         all = when (filter) {
             FeedFilter.All -> all
             FeedFilter.Following -> all.filter { it.following }

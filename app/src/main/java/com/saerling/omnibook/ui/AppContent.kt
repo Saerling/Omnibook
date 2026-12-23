@@ -165,7 +165,6 @@ fun AppContent(
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(state.settings.theme) { web.themeChanged() }
     LaunchedEffect(state.settings.desktopWeb) { web.setDesktop(state.settings.desktopWeb) }
     LaunchedEffect(state.youtubeConsent) {
         val pending = state.youtubeConsent ?: return@LaunchedEffect
@@ -303,6 +302,8 @@ fun AppContent(
     val dark = userDark || viewer != null || (tab == Tab.VIDEOS && pageStack.isEmpty() && !showMix && !publishOpen)
     val nord = state.settings.theme == com.saerling.omnibook.data.ThemeMode.NORD
     remember(dark, nord) { Nord.apply(dark, nord) }
+    remember(web, userDark) { web.dark = userDark }
+    LaunchedEffect(web, userDark) { web.themeChanged() }
     val hostView = androidx.compose.ui.platform.LocalView.current
     // Sobre la luz de la portada, la hora y la batería van oscuras.
     val lightBars = !dark || cover

@@ -137,7 +137,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
 
     private suspend fun loadPool(n: Network) {
         val r = attempt { source(n).feed(null).distinctBy { it.id } }
-        if (n.isWeb && c.harvester.background) cut += n
+        if (r.isSuccess) c.webSources[n]?.let { web -> if (web.readAt > 0) readAt[n] = web.readAt }
         _state.update { s ->
             s.copy(
                 // Si llega vacío (o falla), se queda lo que ya había en pantalla.
@@ -150,12 +150,16 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
 
     private var saveJob: Job? = null
 
+    /** Cuándo se leyó cada web que ya está en Inicio (se anota al guardar el feed, no antes). */
+    private val readAt = HashMap<Network, Long>()
+
     /** Guarda el feed unos segundos después de la última red que llegó (una escritura, no seis). */
     private fun saveFeedSoon() {
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(4_000)
             c.feedCache.save(_state.value.pools)
+            readAt.forEach { (n, at) -> c.webReads.mark(n, at) }
         }
     }
 
@@ -266,8 +270,15 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     }
 
     override fun markRead(ids: Collection<String>) {
-        if (_state.value.readIds.containsAll(ids)) return
-        _state.update { it.copy(readIds = it.readIds + ids) }
+        val s = _state.value
+        val new = ids.filterTo(HashSet()) { it !in s.readIds }
+        if (new.isEmpty()) return
+        _state.update { it.copy(readIds = it.readIds + new) }
+        if (!s.settings.dedupe) return
+        viewModelScope.launch(Dispatchers.Default) {
+            val twins = Mixer.twins(s.pools.values.flatten().filter { it.id in new }, s.pools)
+            if (twins.isNotEmpty()) _state.update { it.copy(readIds = it.readIds + twins) }
+        }
     }
 
     /**
@@ -275,12 +286,12 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
      * guarda aparte. Así, lo que no pasó por la pantalla sigue sin leer la próxima vez.
      */
     override fun leaveApp() {
-        c.harvester.background = true
+        c.harvester.background.value = true
         if (!started) return
         val s = _state.value
         val seen = s.pools.mapValues { (n, list) ->
             val since = s.settings.seenAt[n] ?: 0L
-            val left = list.filter { it.createdAt > since && it.id !in s.readIds }
+            val left = list.filter { it.createdAt > since && it.id !in s.readIds && Mixer.shows(it, s.settings) }
             if (left.isEmpty()) list.maxOfOrNull { it.createdAt }?.coerceAtLeast(since) ?: since else maxOf(since, left.minOf { it.createdAt } - 1)
         }
         val read = s.pools.flatMap { (n, list) -> list.filter { it.createdAt > (seen[n] ?: 0L) && it.id in s.readIds }.map { it.id } }.toSet()
@@ -289,14 +300,8 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         }
     }
 
-    /** Webs cuya lectura se cortó al salir de la app: se retoman al volver. */
-    private val cut = HashSet<Network>()
-
     override fun enterApp() {
-        c.harvester.background = false
-        val again = cut.toList()
-        cut.clear()
-        again.forEach { n -> viewModelScope.launch { loadPool(n) } }
+        c.harvester.background.value = false
     }
 
     // ---------- Publicaciones ----------

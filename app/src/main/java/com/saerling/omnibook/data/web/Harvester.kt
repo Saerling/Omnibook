@@ -1,5 +1,7 @@
 package com.saerling.omnibook.data.web
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.SystemClock
@@ -66,9 +68,8 @@ class Harvester(private val context: Context) {
     // Dos webs escondidas a la vez como mucho: cada una usa el hilo de la pantalla y la batería.
     private val gate = Semaphore(2)
 
-    /** La app no está en pantalla: las lecturas en camino terminan con lo que ya trajeron. */
-    @Volatile
-    var background = false
+    /** La app no está en pantalla: las lecturas en camino se congelan y siguen al volver. */
+    val background = MutableStateFlow(false)
 
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
     suspend fun harvest(
@@ -142,13 +143,14 @@ class Harvester(private val context: Context) {
             }
         }
         try {
-            val start = SystemClock.elapsedRealtime()
+            var start = SystemClock.elapsedRealtime()
             var scrolls = 0
             var lastScroll = 0L
             var seen = 0
             var lastNew = 0L
             while (true) {
                 delay(400)
+                if (background.value) start += frozen(view)
                 val t = SystemClock.elapsedRealtime() - start
                 if (found.size != seen) {
                     seen = found.size
@@ -157,7 +159,7 @@ class Harvester(private val context: Context) {
                 if (found.size >= want && t > 3_000) break
                 // Ya llegó algo y la página dejó de traer más: no hace falta esperar al límite.
                 if (finished && found.isNotEmpty() && t - lastNew > 3_500 && scrolls >= 2) break
-                if (t > maxMs || gone || background) break
+                if (t > maxMs || gone) break
                 if (finished && t - lastScroll > 2_500 && scrolls < maxScrolls) {
                     lastScroll = t
                     scrolls++
@@ -178,6 +180,24 @@ class Harvester(private val context: Context) {
         }
         if (found.isEmpty() && (looksLikeLogin(landed) || !WebSession.usable(n))) throw NeedsLogin(n)
         found.values.sortedByDescending { it.createdAt }
+    }
+
+    /** Congela la web escondida mientras la app no se ve (cero trabajo) y devuelve cuánto duró la pausa. */
+    private suspend fun frozen(view: WebView): Long {
+        val from = SystemClock.elapsedRealtime()
+        withContext(Dispatchers.Main) {
+            view.onPause()
+            view.pauseTimers()
+        }
+        try {
+            background.first { !it }
+        } finally {
+            withContext(NonCancellable + Dispatchers.Main) {
+                view.resumeTimers()
+                view.onResume()
+            }
+        }
+        return SystemClock.elapsedRealtime() - from
     }
 
     private fun heavy(path: String): Boolean {

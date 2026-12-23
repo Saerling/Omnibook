@@ -56,8 +56,12 @@ class CapturasTest {
         rule.setContent { OmnibookTheme { Box(Modifier.fillMaxSize().background(Nord.Bg)) { AppContent(state, NoActions) } } }
         repeat(8) { rule.mainClock.advanceTimeBy(250) }
         rule.onAllNodesWithContentDescription("Más opciones")[0].performClick()
-        repeat(8) { rule.mainClock.advanceTimeBy(250) }
-        com.github.takahirom.roborazzi.captureScreenRoboImage("build/capturas/01d-menu-publicacion.png")
+        repeat(8) {
+            rule.mainClock.advanceTimeBy(250)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        // El menú vive en su propia ventana: se captura aparte.
+        rule.onNode(androidx.compose.ui.test.isPopup()).captureRoboImage("build/capturas/01d-menu-publicacion.png")
     }
 
     private fun capturar(nombre: String, accion: (() -> Unit)? = null, contenido: @Composable () -> Unit) {

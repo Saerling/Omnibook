@@ -18,7 +18,7 @@ import com.saerling.omnibook.data.SocialSource
  * Threads, Instagram, X o TikTok sin API: su feed se lee de su web (con tu sesión) y se muestra
  * en Omnibook como cualquier otra red. Dar me gusta, responder o seguir se hace en su web.
  */
-class WebFeedSource(override val network: Network, private val harvester: Harvester, private val onRead: () -> Unit = {}) : SocialSource {
+class WebFeedSource(override val network: Network, private val harvester: Harvester) : SocialSource {
     override val canRepost: Boolean get() = false
 
     @Volatile
@@ -28,6 +28,9 @@ class WebFeedSource(override val network: Network, private val harvester: Harves
 
     @Volatile
     private var cacheAt = 0L
+
+    /** Cuándo se leyó de verdad la web por última vez (0 si todavía no). */
+    val readAt: Long get() = cacheAt
 
     /** Cuándo se pidió «más» y no llegó nada nuevo. */
     @Volatile
@@ -61,9 +64,8 @@ class WebFeedSource(override val network: Network, private val harvester: Harves
         if (tabId != null && cache.isNotEmpty() && System.currentTimeMillis() - cacheAt < CACHE_MS) return cache
         val posts = harvester.harvest(network, home)
         // Una lectura que no trajo nada (web lenta, app en segundo plano) no borra lo que ya tenías.
-        if (posts.isEmpty() || (harvester.background && posts.size < cache.size)) return cache
+        if (posts.isEmpty()) return cache
         cache = posts
-        if (!harvester.background) onRead()
         cacheAt = System.currentTimeMillis()
         dryAt = 0L
         return posts
@@ -78,7 +80,7 @@ class WebFeedSource(override val network: Network, private val harvester: Harves
         val got = harvester.harvest(network, home, want = have.size + 30, maxMs = 30_000, maxScrolls = 14)
         val known = have.mapTo(HashSet()) { it.id }
         val fresh = got.filter { it.id !in known }
-        if (fresh.isNotEmpty()) cache = have + fresh else if (!harvester.background) dryAt = System.currentTimeMillis()
+        if (fresh.isNotEmpty()) cache = have + fresh else dryAt = System.currentTimeMillis()
         return fresh
     }
 
