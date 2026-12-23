@@ -54,6 +54,8 @@ mide() {
   anota "$v" cuadros "$(awk -F': ' '/Total frames rendered/{print $2;exit}' /tmp/gfx)"
   anota "$v" cuadro_p90_ms "$(awk '/90th percentile/{gsub("ms","",$3);print $3;exit}' /tmp/gfx)"
   adb exec-out screencap -p > "pantalla-$v.png"
+  adb shell uiautomator dump /sdcard/v.xml >/dev/null 2>&1
+  adb shell cat /sdcard/v.xml | grep -o 'text="[^"]\+"' | sed 's/text=//' | paste -sd ' ' - > "textos-$v.txt"
   adb logcat -d -s AndroidRuntime:E | tail -30 > "fallos-$v.txt"
 }
 adb shell settings put global window_animation_scale 1

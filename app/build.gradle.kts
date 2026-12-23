@@ -44,6 +44,9 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("omnibook")
+            // Teléfonos y tabletas son ARM: las copias del traductor para emuladores (x86) eran la mitad del peso.
+            // Para medir en un emulador: -PconEmulador
+            if (!project.hasProperty("conEmulador")) ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         }
     }
     compileOptions {
@@ -52,7 +55,11 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
-    packaging { resources { excludes += setOf("/META-INF/{AL2.0,LGPL2.1}") } }
+    packaging {
+        resources { excludes += setOf("/META-INF/{AL2.0,LGPL2.1}") }
+        // Comprimidas en el APK: cada actualización se descarga con mucho menos datos.
+        jniLibs { useLegacyPackaging = true }
+    }
 }
 
 dependencies {
