@@ -125,8 +125,16 @@ object Mixer {
 
     /** Las mismas publicaciones en otras redes: Inicio las une en una tarjeta, así que se leen juntas. */
     fun twins(posts: List<Post>, pools: Map<Network, List<Post>>): Set<String> = buildSet {
-        for (p in posts) for ((n, list) in pools) {
-            if (n != p.network) list.forEach { q -> if (sameAuthor(p.author, q.author) && similar(p.text, q.text)) add(q.id) }
+        if (posts.isEmpty()) return@buildSet
+        val read = posts.map { it to keysOf(it) }
+        for (q in pools.values.flatten()) {
+            // Primero el autor (barato); el texto solo se compara si es la misma persona.
+            val handle = baseHandle(q.author.handle)
+            val name = normalize(q.author.name)
+            val same = read.filter { (p, k) -> p.network != q.network && (k.handle == handle || k.name == name) }
+            if (same.isEmpty()) continue
+            val key = keysOf(q)
+            if (same.any { (_, k) -> similarKeys(k, key) }) add(q.id)
         }
     }
 

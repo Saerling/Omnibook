@@ -249,7 +249,7 @@ private fun Thumb(p: Post, modifier: Modifier) {
     Box(modifier.background(Color(p.author.avatarColor)), contentAlignment = Alignment.Center) {
         val c = p.cover()
         if (c != null) AsyncImage(c, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-        else Text(p.author.initial, style = Ty.wordmark.copy(fontSize = 22.sp, color = Nord.Snow))
+        else Text(p.author.initial, style = Ty.wordmark.copy(fontSize = 22.sp, color = Nord.OnMedia))
     }
 }
 

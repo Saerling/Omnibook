@@ -69,7 +69,20 @@ class Harvester(private val context: Context) {
     private val gate = Semaphore(2)
 
     /** La app no está en pantalla: las lecturas en camino se congelan y siguen al volver. */
-    val background = MutableStateFlow(false)
+    private val background = MutableStateFlow(false)
+
+    /** Pantallas de Omnibook a la vista (al compartir desde otra app puede haber dos). */
+    private var screens = 0
+
+    fun enter() {
+        screens++
+        background.value = false
+    }
+
+    fun leave() {
+        screens = (screens - 1).coerceAtLeast(0)
+        background.value = screens == 0
+    }
 
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
     suspend fun harvest(
@@ -150,7 +163,24 @@ class Harvester(private val context: Context) {
             var lastNew = 0L
             while (true) {
                 delay(400)
-                if (background.value) start += frozen(view)
+                if (background.value) {
+                    val away = frozen(view)
+                    if (gone) break
+                    if (away < STALE_MS) {
+                        start += away
+                    } else {
+                        // Volviste mucho después: se lee de nuevo, no lo que había quedado a medias.
+                        withContext(Dispatchers.Main) { view.loadUrl(url) }
+                        found.clear()
+                        finished = false
+                        start = SystemClock.elapsedRealtime()
+                        scrolls = 0
+                        lastScroll = 0L
+                        seen = 0
+                        lastNew = 0L
+                        continue
+                    }
+                }
                 val t = SystemClock.elapsedRealtime() - start
                 if (found.size != seen) {
                     seen = found.size
@@ -178,6 +208,8 @@ class Harvester(private val context: Context) {
                 view.destroy()
             }
         }
+        // Android cerró esa web a mitad de camino: lo que alcanzó a llegar no reemplaza lo que ya tenías.
+        if (gone) return@withPermit emptyList()
         if (found.isEmpty() && (looksLikeLogin(landed) || !WebSession.usable(n))) throw NeedsLogin(n)
         found.values.sortedByDescending { it.createdAt }
     }
@@ -209,6 +241,7 @@ class Harvester(private val context: Context) {
         listOf("/login", "/accounts/login", "/i/flow/login", "/signup").any { url.contains(it) }
 
     companion object {
+        private const val STALE_MS = 10 * 60_000L
         private val HEAVY = listOf(".mp4", ".m4s", ".m4a", ".webm", ".mp3", ".aac", ".woff", ".woff2", ".ttf", ".otf")
 
         @Suppress("FunctionName")

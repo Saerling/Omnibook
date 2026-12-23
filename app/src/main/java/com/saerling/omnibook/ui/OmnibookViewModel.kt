@@ -145,7 +145,11 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
                 errors = r.exceptionOrNull()?.let { e -> s.errors + (n to friendly(e)) } ?: (s.errors - n),
             )
         }
-        if (r.isSuccess) saveFeedSoon()
+        if (r.isSuccess) {
+            saveFeedSoon()
+            // Si lo que llegó repite algo que ya leíste en otra red, también queda leído.
+            readTwins(_state.value.readIds, mapOf(n to _state.value.pools[n].orEmpty()))
+        }
     }
 
     private var saveJob: Job? = null
@@ -274,9 +278,15 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         val new = ids.filterTo(HashSet()) { it !in s.readIds }
         if (new.isEmpty()) return
         _state.update { it.copy(readIds = it.readIds + new) }
-        if (!s.settings.dedupe) return
+        readTwins(new, s.pools)
+    }
+
+    /** Inicio une las repetidas entre redes en una tarjeta: leer una es leerlas todas. */
+    private fun readTwins(read: Set<String>, among: Map<Network, List<Post>>) {
+        val s = _state.value
+        if (!s.settings.dedupe || s.pools.size < 2) return
         viewModelScope.launch(Dispatchers.Default) {
-            val twins = Mixer.twins(s.pools.values.flatten().filter { it.id in new }, s.pools)
+            val twins = Mixer.twins(s.pools.values.flatten().filter { it.id in read }, among) - s.readIds
             if (twins.isNotEmpty()) _state.update { it.copy(readIds = it.readIds + twins) }
         }
     }
@@ -286,7 +296,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
      * guarda aparte. Así, lo que no pasó por la pantalla sigue sin leer la próxima vez.
      */
     override fun leaveApp() {
-        c.harvester.background.value = true
+        c.harvester.leave()
         if (!started) return
         val s = _state.value
         val seen = s.pools.mapValues { (n, list) ->
@@ -301,7 +311,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     }
 
     override fun enterApp() {
-        c.harvester.background.value = false
+        c.harvester.enter()
     }
 
     // ---------- Publicaciones ----------
