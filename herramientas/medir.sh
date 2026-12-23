@@ -21,6 +21,7 @@ pss() { adb shell dumpsys meminfo $P | tr -d '\r' | awk '/TOTAL PSS:/{print int(
 
 mide() {
   local v=$1 apk=$2
+  adb logcat -c
   adb uninstall $P >/dev/null 2>&1
   adb install -r "$apk" >/dev/null || { anota "$v" instalar fallo; return; }
   anota "$v" apk_kb $(( $(stat -c %s "$apk") / 1024 ))
@@ -41,7 +42,7 @@ mide() {
   # En segundo plano durante un minuto.
   adb shell input keyevent KEYCODE_HOME; sleep 5; c1=$(cpu); sleep 60
   anota "$v" cpu_segundo_plano_60s_cs $(( $(cpu) - c1 ))
-  # Cambiar de pestaña y volver, 10 veces: cuadros lentos.
+  # Desplazar 20 veces: cuadros lentos.
   adb shell am start -W -n $A >/dev/null; sleep 5
   local w h; read -r w h < <(adb shell wm size | tr -d '\r' | sed -n 's/.*: \([0-9]*\)x\([0-9]*\)/\1 \2/p' | tail -1)
   adb shell dumpsys gfxinfo $P reset >/dev/null

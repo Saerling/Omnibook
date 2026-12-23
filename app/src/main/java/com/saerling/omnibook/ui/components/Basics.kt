@@ -1,5 +1,6 @@
 package com.saerling.omnibook.ui.components
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
@@ -324,7 +325,7 @@ fun NordSwitch(
 ) {
     val buzz = rememberBuzz()
     val x by animateDpAsState(if (checked) 21.dp else 3.dp, Springs.tap(), label = "pulgar")
-    val track by animateColorAsState(if (checked) Nord.Frost else Nord.Slate, label = "riel")
+    val track by animateColorAsState(if (checked) Nord.Frost else if (Nord.isDark) Nord.Slate else Color(0xFF878E9A), label = "riel")
     val src = remember { MutableInteractionSource() }
     Box(
         modifier
@@ -371,7 +372,7 @@ fun Dock(current: Tab?, onSelect: (Tab) -> Unit, activityDot: Boolean, modifier:
         // En celulares angostos los botones se juntan un poco para que quepa todo.
         val side = if (maxWidth < 372.dp) 35.dp else 40.dp
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.height(52.dp).liquidGlass(26.dp).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.weight(1f, fill = false).height(52.dp).liquidGlass(26.dp).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 Tab.entries.forEach { t ->
                     DockButton(t, t == current, side, t == Tab.ACTIVITY && activityDot) {
                         if (t != current) buzz.choose()
@@ -425,9 +426,11 @@ private fun DockButton(t: Tab, sel: Boolean, side: Dp, dot: Boolean, onClick: ()
                 if (dot && !sel) Box(Modifier.align(Alignment.TopEnd).size(7.dp).clip(CircleShape).background(Nord.Frost))
             }
             if (sel) {
+                // Tamaño fijo: con letra grande la barra no crece más que la pantalla (TalkBack la lee completa).
+                val fixed = with(LocalDensity.current) { 13.5.dp.toSp() }
                 Text(
                     t.label,
-                    style = Ty.label.copy(color = Nord.Bg, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp),
+                    style = Ty.label.copy(color = Nord.Bg, fontWeight = FontWeight.SemiBold, fontSize = fixed),
                     maxLines = 1,
                     softWrap = false,
                     modifier = Modifier.padding(start = 6.dp),

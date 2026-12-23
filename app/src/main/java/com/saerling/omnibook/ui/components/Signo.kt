@@ -162,8 +162,11 @@ fun Portada(text: CoverText, auto: Boolean, onDone: () -> Unit) {
         if (!leaving) {
             leaving = true
             scope.launch {
-                if (!calm) lift.animateTo(-height * 1.02f, spring(dampingRatio = 0.92f, stiffness = 210f))
-                done()
+                try {
+                    if (!calm) lift.animateTo(-height * 1.02f, spring(dampingRatio = 0.92f, stiffness = 210f))
+                } finally {
+                    done()
+                }
             }
         }
     }
@@ -221,14 +224,14 @@ fun Portada(text: CoverText, auto: Boolean, onDone: () -> Unit) {
 /** Puntos en órbita: lo que se ve mientras algo carga, igual en todas las apps. */
 @Composable
 fun OrbitDots(modifier: Modifier = Modifier, size: Dp = 22.dp, color: Color = Nord.Snow, still: Float? = null) {
-    val turn = if (still != null) {
-        still
+    // El giro se lee al dibujar: cada cuadro repinta los puntos y no vuelve a armar nada más.
+    val spin = if (still == null) {
+        rememberInfiniteTransition(label = "órbita").animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "vuelta")
     } else {
-        val t = rememberInfiniteTransition(label = "órbita")
-        val a by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "vuelta")
-        a
+        null
     }
     Canvas(modifier.size(size).semantics { contentDescription = "Cargando" }) {
+        val turn = spin?.value ?: still ?: 0f
         val r = this.size.minDimension / 2f
         for (i in 0..2) {
             val a = 2 * PI.toFloat() * (turn + i / 3f)

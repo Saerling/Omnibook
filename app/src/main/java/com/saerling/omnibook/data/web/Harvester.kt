@@ -66,6 +66,10 @@ class Harvester(private val context: Context) {
     // Dos webs escondidas a la vez como mucho: cada una usa el hilo de la pantalla y la batería.
     private val gate = Semaphore(2)
 
+    /** La app no está en pantalla: las lecturas en camino terminan con lo que ya trajeron. */
+    @Volatile
+    var background = false
+
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
     suspend fun harvest(
         n: Network,
@@ -153,7 +157,7 @@ class Harvester(private val context: Context) {
                 if (found.size >= want && t > 3_000) break
                 // Ya llegó algo y la página dejó de traer más: no hace falta esperar al límite.
                 if (finished && found.isNotEmpty() && t - lastNew > 3_500 && scrolls >= 2) break
-                if (t > maxMs || gone) break
+                if (t > maxMs || gone || background) break
                 if (finished && t - lastScroll > 2_500 && scrolls < maxScrolls) {
                     lastScroll = t
                     scrolls++

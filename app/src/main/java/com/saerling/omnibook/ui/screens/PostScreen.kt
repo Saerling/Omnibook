@@ -1,5 +1,6 @@
 package com.saerling.omnibook.ui.screens
 
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.saerling.omnibook.ui.components.Selector
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -121,7 +122,7 @@ fun PostScreen(state: AppState, actions: Actions, nav: Nav, initial: Post, onBac
                 ) {
                     Text(fullDate(post.createdAt) + " · desde " + post.network.label, style = Ty.meta, modifier = Modifier.weight(1f))
                     Row(
-                        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(if (saved) Nord.Slate else Nord.Surface)
+                        Modifier.minimumInteractiveComponentSize().height(36.dp).clip(RoundedCornerShape(18.dp)).background(if (saved) Nord.Slate else Nord.Surface)
                             .clickable(role = Role.Button) { sheet = true }.padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),

@@ -69,6 +69,8 @@ data class ChatState(
 )
 
 data class AppState(
+    /** Ya se leyó lo guardado en el teléfono (cuentas y feed). */
+    val ready: Boolean = false,
     val settings: MixSettings = MixSettings(),
     val account: BskyAccount? = null,
     val youtube: YouTubeAccount? = null,
@@ -200,6 +202,7 @@ interface Actions {
     fun markRead(ids: Collection<String>) {}
     /** Al salir de la app: lo que hay hasta ahora cuenta como visto la próxima vez. */
     fun leaveApp() {}
+    fun enterApp() {}
     fun toggleLike(p: Post) {}
     fun toggleRepost(p: Post) {}
     fun toggleSave(p: Post) {}

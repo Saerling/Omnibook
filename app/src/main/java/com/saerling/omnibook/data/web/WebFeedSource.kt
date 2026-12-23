@@ -18,7 +18,7 @@ import com.saerling.omnibook.data.SocialSource
  * Threads, Instagram, X o TikTok sin API: su feed se lee de su web (con tu sesión) y se muestra
  * en Omnibook como cualquier otra red. Dar me gusta, responder o seguir se hace en su web.
  */
-class WebFeedSource(override val network: Network, private val harvester: Harvester) : SocialSource {
+class WebFeedSource(override val network: Network, private val harvester: Harvester, private val onRead: () -> Unit = {}) : SocialSource {
     override val canRepost: Boolean get() = false
 
     @Volatile
@@ -40,6 +40,11 @@ class WebFeedSource(override val network: Network, private val harvester: Harves
         else -> "https://x.com/home"
     }
 
+    /** Lo guardado en el teléfono sirve de base para «cargar más» sin tener que releer la web. */
+    fun seed(posts: List<Post>) {
+        if (cache.isEmpty()) cache = posts
+    }
+
     override fun clearCache() {
         cache = emptyList()
         cacheAt = 0
@@ -56,8 +61,9 @@ class WebFeedSource(override val network: Network, private val harvester: Harves
         if (tabId != null && cache.isNotEmpty() && System.currentTimeMillis() - cacheAt < CACHE_MS) return cache
         val posts = harvester.harvest(network, home)
         // Una lectura que no trajo nada (web lenta, app en segundo plano) no borra lo que ya tenías.
-        if (posts.isEmpty()) return cache
+        if (posts.isEmpty() || (harvester.background && posts.size < cache.size)) return cache
         cache = posts
+        if (!harvester.background) onRead()
         cacheAt = System.currentTimeMillis()
         dryAt = 0L
         return posts
@@ -72,7 +78,7 @@ class WebFeedSource(override val network: Network, private val harvester: Harves
         val got = harvester.harvest(network, home, want = have.size + 30, maxMs = 30_000, maxScrolls = 14)
         val known = have.mapTo(HashSet()) { it.id }
         val fresh = got.filter { it.id !in known }
-        if (fresh.isNotEmpty()) cache = have + fresh else dryAt = System.currentTimeMillis()
+        if (fresh.isNotEmpty()) cache = have + fresh else if (!harvester.background) dryAt = System.currentTimeMillis()
         return fresh
     }
 

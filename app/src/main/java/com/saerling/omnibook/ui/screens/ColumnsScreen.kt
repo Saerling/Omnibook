@@ -1,5 +1,6 @@
 package com.saerling.omnibook.ui.screens
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -70,7 +71,7 @@ import com.saerling.omnibook.ui.web.WebPane
 
 /** Tablet: la mezcla «Todo» y una columna por red, lado a lado. */
 @Composable
-fun ColumnsScreen(state: AppState, actions: Actions, nav: Nav) {
+fun ColumnsScreen(state: AppState, actions: Actions, nav: Nav, covered: Boolean = false) {
     val s = state.settings
     val visible = state.visible()
     // Columnas: las redes conectadas por API y las webs, menos las que quitaste.
@@ -149,6 +150,7 @@ fun ColumnsScreen(state: AppState, actions: Actions, nav: Nav) {
                         actions = actions,
                         nav = nav,
                         showBadge = true,
+                        covered = covered,
                         onRemove = null,
                     )
                 }
@@ -170,6 +172,7 @@ fun ColumnsScreen(state: AppState, actions: Actions, nav: Nav) {
                             actions = actions,
                             nav = nav,
                             showBadge = false,
+                            covered = covered,
                             onRemove = { actions.setColumnHidden(n, true) },
                         )
                     }
@@ -231,6 +234,7 @@ private fun FeedColumn(
     actions: Actions,
     nav: Nav,
     showBadge: Boolean,
+    covered: Boolean,
     onRemove: (() -> Unit)?,
 ) {
     val shape = RoundedCornerShape(20.dp)
@@ -247,8 +251,11 @@ private fun FeedColumn(
             }
             if (onRemove != null) IconBtn(Ic.Close, "Quitar la columna $name", onRemove, tint = Nord.Muted, iconSize = 16.dp)
         }
+        val list = rememberLazyListState()
+        ReadOnScreen(list, enabled = !covered) { ids -> actions.markRead(ids) }
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
+            state = list,
             contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 90.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

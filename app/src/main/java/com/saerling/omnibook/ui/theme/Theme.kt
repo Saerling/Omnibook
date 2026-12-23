@@ -34,7 +34,7 @@ private class Palette(
 private val Day = Palette(
     bg = Color(0xFFEEF1F5), surface = Color(0xFFFFFFFF), raised = Color(0xFFE2E7EE), slate = Color(0xFFD3D9E2), dim = Color(0xFFB4BBC6),
     snow = Color(0xFF0B0B0C), snow2 = Color(0xFF1B1C1F), snow3 = Color(0xFF3C4048), muted = Color(0xFF5B6069),
-    frost = Color(0xFF1F66A6), teal = Color(0xFF1F7A70), blue = Color(0xFF1B588F), blue2 = Color(0xFF6FA9DA), ink = Color(0xFFFFFFFF),
+    frost = Color(0xFF1A5C99), teal = Color(0xFF1F7A70), blue = Color(0xFF1B588F), blue2 = Color(0xFF6FA9DA), ink = Color(0xFFFFFFFF),
     yellow = Color(0xFF8A5F0C), orange = Color(0xFF2F7FC4), red = Color(0xFFC0272D), purple = Color(0xFF7A4A8A), green = Color(0xFF2F7A52),
     hairline = Color(0x120B0B0C), line = Color(0x1F0B0B0C), glassFlat = Color(0xEBF4F6F9), dockGlass = Color(0xEBF4F6F9),
     glassTint = Color(0x73F7F9FC), glassStrong = Color(0xD9F7F9FC), glassRimTop = Color(0xE6FFFFFF), glassRimBottom = Color(0x59FFFFFF),
@@ -54,9 +54,9 @@ private val Night = Palette(
 /** Nord, el tema opcional. */
 private val NordNight = Palette(
     bg = Color(0xFF2E3440), surface = Color(0xFF3B4252), raised = Color(0xFF434C5E), slate = Color(0xFF4C566A), dim = Color(0xFF616E88),
-    snow = Color(0xFFECEFF4), snow2 = Color(0xFFE5E9F0), snow3 = Color(0xFFD8DEE9), muted = Color(0xFFB3BCCC),
-    frost = Color(0xFF88C0D0), teal = Color(0xFF8FBCBB), blue = Color(0xFF81A1C1), blue2 = Color(0xFFB6D9E3), ink = Color(0xFF2E3440),
-    yellow = Color(0xFFEBCB8B), orange = Color(0xFF88C0D0), red = Color(0xFFE59AA1), purple = Color(0xFFCBA6C5), green = Color(0xFFA3BE8C),
+    snow = Color(0xFFECEFF4), snow2 = Color(0xFFE5E9F0), snow3 = Color(0xFFD8DEE9), muted = Color(0xFFC6CEDB),
+    frost = Color(0xFFA3D3E0), teal = Color(0xFF8FBCBB), blue = Color(0xFF81A1C1), blue2 = Color(0xFFB6D9E3), ink = Color(0xFF2E3440),
+    yellow = Color(0xFFEBCB8B), orange = Color(0xFFA3D3E0), red = Color(0xFFF0B4BA), purple = Color(0xFFCBA6C5), green = Color(0xFFB5CDA1),
     hairline = Color(0x14ECEFF4), line = Color(0x24ECEFF4), glassFlat = Color(0xD9101012), dockGlass = Color(0xEB3B4252),
     glassTint = Color(0x733B4252), glassStrong = Color(0xD9343B49), glassRimTop = Color(0x40FFFFFF), glassRimBottom = Color(0x12FFFFFF),
     glassShine = Color(0x24FFFFFF), glassShadow = Color(0x59000000), glassSelected = Color(0x26FFFFFF),

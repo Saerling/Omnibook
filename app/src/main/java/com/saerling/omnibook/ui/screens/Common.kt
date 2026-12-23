@@ -266,10 +266,10 @@ fun EndReached(list: androidx.compose.foundation.lazy.LazyListState, key: Any?, 
 
 /** Cuando la lista se queda quieta, lo que se ve cuenta como leído (así el número de arriba va bajando). */
 @Composable
-fun ReadOnScreen(list: androidx.compose.foundation.lazy.LazyListState, onRead: (List<String>) -> Unit) {
+fun ReadOnScreen(list: androidx.compose.foundation.lazy.LazyListState, enabled: Boolean = true, onRead: (List<String>) -> Unit) {
     val latest = androidx.compose.runtime.rememberUpdatedState(onRead)
-    androidx.compose.runtime.LaunchedEffect(list) {
-        androidx.compose.runtime.snapshotFlow {
+    androidx.compose.runtime.LaunchedEffect(list, enabled) {
+        if (enabled) androidx.compose.runtime.snapshotFlow {
             if (list.isScrollInProgress) null else list.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.filter { ':' in it }
         }.collectLatest { ids ->
             if (ids.isNullOrEmpty()) return@collectLatest

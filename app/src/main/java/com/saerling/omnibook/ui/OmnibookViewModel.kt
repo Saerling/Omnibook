@@ -62,6 +62,9 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     val state: StateFlow<AppState> = _state.asStateFlow()
     private var searchJob: Job? = null
 
+    /** Ya se leyó lo guardado (antes de eso no se sabe qué hay sin leer ni qué redes están conectadas). */
+    private var started = false
+
     init {
         c.updater.justUpdated()?.let { v -> _state.update { it.copy(toast = "Omnibook se actualizó a la $v") } }
         watchInstall()
@@ -71,7 +74,8 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             val cached = async { c.feedCache.load() }
             val first = c.settings.flow.first()
             _state.update { it.copy(settings = first) }
-            if (c.bluesky.restore() != null) loadAccount()
+            // Con lo guardado basta para pintar; el nombre y la foto de la cuenta llegan después, sin hacer esperar al feed.
+            c.bluesky.restore()?.let { b -> _state.update { it.copy(account = BskyAccount(b.did, b.handle, null, null)) } }
             // Las cookies de las webs despiertan a Chromium: fuera del hilo de la pantalla, para abrir sin tirón.
             val sessions = withContext(Dispatchers.IO) { Network.webs.filter { WebSession.usable(it) }.toSet() }
             applyWebSessions(sessions, load = false)
@@ -82,10 +86,12 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             }
             val nets = _state.value.visible().toSet()
             val saved = cached.await().filterKeys { it in nets }
-            if (saved.isNotEmpty()) _state.update { s -> s.copy(pools = saved + s.pools) }
-            // Si el feed guardado es de hace un momento, las webs (lo más pesado) no se vuelven a leer solas.
-            val recent = c.feedCache.ageMs() < WEB_FRESH_MS
-            refresh(skip = if (recent) saved.filter { (n, l) -> n.isWeb && l.isNotEmpty() }.keys else emptySet())
+            _state.update { s -> s.copy(pools = saved + s.pools, readIds = s.readIds + first.readIds, ready = true) }
+            saved.forEach { (n, list) -> c.webSources[n]?.seed(list) }
+            started = true
+            if (c.bluesky.session != null) launch { loadAccount() }
+            // Las webs (lo más pesado) que se leyeron hace un momento no se vuelven a leer solas al abrir.
+            refresh(skip = saved.filter { (n, l) -> n.isWeb && l.isNotEmpty() && c.webReads.recent(n) }.keys)
             loadActivity()
             c.settings.flow.drop(1).collect { s -> _state.update { it.copy(settings = s) } }
         }
@@ -99,7 +105,8 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             val p = c.bluesky.profile()
             BskyAccount(s.did, p.str("handle") ?: s.handle, p.str("displayName")?.takeIf { it.isNotBlank() }, p.str("avatar"))
         }.getOrElse { BskyAccount(s.did, s.handle, null, null) }
-        _state.update { it.copy(account = acc) }
+        // Si mientras tanto se desconectó la cuenta (o venció), no se vuelve a poner.
+        if (c.bluesky.session?.did == s.did) _state.update { it.copy(account = acc) }
     }
 
     /** Si el token de Bluesky ya no sirve, se avisa y hay que volver a conectarla. */
@@ -129,7 +136,8 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     }
 
     private suspend fun loadPool(n: Network) {
-        val r = attempt { source(n).feed(null) }
+        val r = attempt { source(n).feed(null).distinctBy { it.id } }
+        if (n.isWeb && c.harvester.background) cut += n
         _state.update { s ->
             s.copy(
                 // Si llega vacío (o falla), se queda lo que ya había en pantalla.
@@ -152,7 +160,13 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     }
 
     /** Revisa en qué webs hay sesión (después de entrar o salir desde Redes) y carga las nuevas. */
-    override fun checkWebSessions() = applyWebSessions(Network.webs.filter { WebSession.usable(it) }.toSet(), load = true)
+    override fun checkWebSessions() {
+        if (!started) return
+        viewModelScope.launch {
+            val now = withContext(Dispatchers.IO) { Network.webs.filter { WebSession.usable(it) }.toSet() }
+            applyWebSessions(now, load = true)
+        }
+    }
 
     private fun applyWebSessions(now: Set<Network>, load: Boolean) {
         val before = _state.value.webSessions
@@ -193,7 +207,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         if (key in s.tabLoading || (!force && s.tabFeeds.containsKey(key))) return
         viewModelScope.launch {
             _state.update { it.copy(tabLoading = it.tabLoading + key) }
-            val r = runCatching { source(n).also { if (force) it.expire() }.feed(tabId) }
+            val r = runCatching { source(n).also { if (force) it.expire() }.feed(tabId).distinctBy { it.id } }
             _state.update { st ->
                 st.copy(
                     tabLoading = st.tabLoading - key,
@@ -256,14 +270,33 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         _state.update { it.copy(readIds = it.readIds + ids) }
     }
 
+    /**
+     * Al salir: la fecha avanza solo hasta donde no queda nada sin ver, y lo visto por encima se
+     * guarda aparte. Así, lo que no pasó por la pantalla sigue sin leer la próxima vez.
+     */
     override fun leaveApp() {
+        c.harvester.background = true
+        if (!started) return
         val s = _state.value
-        // Solo cuenta lo que se vio: si no bajaste, lo que no pasó por la pantalla sigue sin leer.
-        val seen = s.pools.mapNotNull { (n, list) ->
-            val newest = list.filter { it.id in s.readIds }.maxOfOrNull { it.createdAt } ?: return@mapNotNull null
-            n to maxOf(newest, s.settings.seenAt[n] ?: 0L)
-        }.toMap()
-        if (seen.any { (n, t) -> s.settings.seenAt[n] != t }) settings { it.copy(seenAt = it.seenAt + seen) }
+        val seen = s.pools.mapValues { (n, list) ->
+            val since = s.settings.seenAt[n] ?: 0L
+            val left = list.filter { it.createdAt > since && it.id !in s.readIds }
+            if (left.isEmpty()) list.maxOfOrNull { it.createdAt }?.coerceAtLeast(since) ?: since else maxOf(since, left.minOf { it.createdAt } - 1)
+        }
+        val read = s.pools.flatMap { (n, list) -> list.filter { it.createdAt > (seen[n] ?: 0L) && it.id in s.readIds }.map { it.id } }.toSet()
+        if (seen.any { (n, t) -> s.settings.seenAt[n] != t } || read != s.settings.readIds) {
+            settings { it.copy(seenAt = it.seenAt + seen, readIds = read) }
+        }
+    }
+
+    /** Webs cuya lectura se cortó al salir de la app: se retoman al volver. */
+    private val cut = HashSet<Network>()
+
+    override fun enterApp() {
+        c.harvester.background = false
+        val again = cut.toList()
+        cut.clear()
+        again.forEach { n -> viewModelScope.launch { loadPool(n) } }
     }
 
     // ---------- Publicaciones ----------
@@ -397,7 +430,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
                 .onSuccess { info ->
                     _state.update { s ->
                         if (s.profile.key != key) s
-                        else s.copy(profile = ProfileState(key, info = info?.let { if (it.posts.isEmpty()) it.copy(posts = mine) else it } ?: ProfileInfo(a, posts = mine)))
+                        else s.copy(profile = ProfileState(key, info = info?.let { if (it.posts.isEmpty()) it.copy(posts = mine) else it.copy(posts = it.posts.distinctBy { q -> q.id }) } ?: ProfileInfo(a, posts = mine)))
                     }
                 }
                 .onFailure { e -> _state.update { s -> if (s.profile.key == key) s.copy(profile = s.profile.copy(loading = false, error = friendly(e))) else s } }
@@ -520,12 +553,15 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
 
     // ---------- Actividad ----------
 
+    private var activityJob: Job? = null
+
     override fun loadActivity() {
-        viewModelScope.launch {
-            if (_state.value.activityLoading) return@launch
+        // Pedirla otra vez (por ejemplo, al conectar una cuenta) reemplaza la que iba en camino.
+        activityJob?.cancel()
+        activityJob = viewModelScope.launch {
             _state.update { it.copy(activityLoading = true) }
             val nets = _state.value.visible()
-            val all = nets.map { n -> async { runCatching { source(n).activity() }.getOrNull().orEmpty() } }.awaitAll().flatten()
+            val all = nets.map { n -> async { attempt { source(n).activity() }.getOrNull().orEmpty() } }.awaitAll().flatten()
             val grouped = Mixer.groupActivity(all)
             _state.update { s ->
                 // Si llegó algo que antes no estaba, vuelve a haber novedades aunque ya hubieras marcado todo como leído.
@@ -784,7 +820,8 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
 
     private fun settings(f: (MixSettings) -> MixSettings) {
         _state.update { it.copy(settings = f(it.settings)) }
-        viewModelScope.launch { c.settings.update(f) }
+        // Fuera del ViewModel: si la app se está cerrando, el guardado termina igual.
+        c.scope.launch { c.settings.update(f) }
     }
 
     override fun setWeight(n: Network, w: Int) = settings { it.copy(weights = it.weights + (n to w.coerceIn(0, 100))) }
@@ -1142,8 +1179,5 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
 
     private companion object {
         const val HOME_MORE = "todo|"
-
-        /** Si el feed guardado tiene menos que esto, al abrir no se releen las webs. */
-        const val WEB_FRESH_MS = 10 * 60_000L
     }
 }

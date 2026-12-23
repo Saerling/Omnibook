@@ -1,5 +1,6 @@
 package com.saerling.omnibook.ui.screens
 
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.saerling.omnibook.ui.components.Selector
 import com.saerling.omnibook.ui.components.Refreshable
 import androidx.compose.foundation.background
@@ -161,7 +162,7 @@ fun ActivityScreen(state: AppState, actions: Actions, nav: Nav) {
                         ) {
                             webs.forEach { (n, url) ->
                                 Box(
-                                    Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(Nord.Surface)
+                                    Modifier.minimumInteractiveComponentSize().height(40.dp).clip(RoundedCornerShape(20.dp)).background(Nord.Surface)
                                         .clickable(role = Role.Button) { actions.openWebAt(n, url) }.padding(horizontal = 14.dp),
                                     contentAlignment = Alignment.Center,
                                 ) { Text("Notificaciones de ${n.label}", style = Ty.label) }

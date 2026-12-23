@@ -1,5 +1,6 @@
 package com.saerling.omnibook.ui.screens
 
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -97,7 +98,7 @@ fun InboxScreen(state: AppState, actions: Actions, onBack: () -> Unit) {
                         ) {
                             webs.forEach { (n, url) ->
                                 Row(
-                                    Modifier.heightIn(min = 38.dp).clip(RoundedCornerShape(19.dp)).background(Nord.Surface)
+                                    Modifier.minimumInteractiveComponentSize().heightIn(min = 38.dp).clip(RoundedCornerShape(19.dp)).background(Nord.Surface)
                                         .clickable(role = Role.Button) { actions.openWebAt(n, url) }.padding(horizontal = 14.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) { Text("Mensajes de ${n.label}", style = Ty.label) }

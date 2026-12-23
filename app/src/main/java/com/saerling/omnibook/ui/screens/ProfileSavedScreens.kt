@@ -1,5 +1,6 @@
 package com.saerling.omnibook.ui.screens
 
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.saerling.omnibook.ui.components.Selector
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
@@ -102,7 +103,7 @@ fun ProfileScreen(state: AppState, actions: Actions, nav: Nav, author: Author, n
                     Spacer(Modifier.weight(1f))
                     if (network.isWeb) {
                         Box(
-                            Modifier.height(42.dp).clip(RoundedCornerShape(21.dp)).border(1.dp, Nord.Dim, RoundedCornerShape(21.dp))
+                            Modifier.minimumInteractiveComponentSize().height(42.dp).clip(RoundedCornerShape(21.dp)).border(1.dp, Nord.Dim, RoundedCornerShape(21.dp))
                                 .clickable(role = Role.Button) { actions.follow(a, network) }.padding(horizontal = 16.dp),
                             contentAlignment = Alignment.Center,
                         ) { Text("Abrir en ${network.label}", style = Ty.label) }
@@ -217,7 +218,7 @@ fun SavedScreen(state: AppState, actions: Actions, onBack: () -> Unit) {
                     if (id == null && n == 0) return@forEach
                     val on = col == id
                     Row(
-                        Modifier.height(38.dp).clip(RoundedCornerShape(19.dp)).background(if (on) Nord.Snow else Nord.Surface).clickable(role = Role.Tab) { col = id }.padding(horizontal = 14.dp),
+                        Modifier.minimumInteractiveComponentSize().height(38.dp).clip(RoundedCornerShape(19.dp)).background(if (on) Nord.Snow else Nord.Surface).clickable(role = Role.Tab) { col = id }.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {

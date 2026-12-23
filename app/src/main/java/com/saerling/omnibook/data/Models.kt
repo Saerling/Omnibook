@@ -256,6 +256,8 @@ data class MixSettings(
     val glass: GlassLevel = GlassLevel.NORMAL,
     /** Por red, la fecha de lo más nuevo que ya habías visto al cerrar la app: lo posterior está sin leer. */
     val seenAt: Map<Network, Long> = emptyMap(),
+    /** Lo que ya viste por encima de esa fecha. */
+    val readIds: Set<String> = emptySet(),
 )
 
 enum class ThemeMode(val label: String) { SYSTEM("Sistema"), LIGHT("Claro"), DARK("Negro"), NORD("Nord") }

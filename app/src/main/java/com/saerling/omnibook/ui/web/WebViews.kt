@@ -46,6 +46,7 @@ val LocalWebViews = staticCompositionLocalOf<WebViews?> { null }
 @Stable
 class WebViews(private val context: Context) {
     private val views = HashMap<Network, WebView>()
+    private val darkOf = HashMap<Network, Boolean>()
     private val owners = HashMap<Network, Any>()
     private var desktop: Set<Network> = emptySet()
 
@@ -65,10 +66,14 @@ class WebViews(private val context: Context) {
     var onExternal: (String) -> Unit = {}
     var onMessage: (String) -> Unit = {}
 
-    fun view(n: Network): WebView = views.getOrPut(n) { create(n) }
+    fun view(n: Network): WebView = views.getOrPut(n) {
+        darkOf[n] = com.saerling.omnibook.ui.theme.Nord.isDark
+        create(n)
+    }
 
     /** El WebView listo para ponerlo en pantalla; si estaba en otro lado, se mueve. */
     fun attach(n: Network, owner: Any): WebView {
+        if (n !in owners) themeChanged()
         val v = view(n)
         (v.parent as? ViewGroup)?.removeView(v)
         owners[n] = owner
@@ -102,6 +107,16 @@ class WebViews(private val context: Context) {
                 v.settings.userAgentString = userAgent(n)
                 v.reload()
             }
+        }
+    }
+
+    /** Al cambiar de tema, las webs que no están en pantalla se cierran y vuelven a nacer con el tema nuevo. */
+    fun themeChanged() {
+        val dark = com.saerling.omnibook.ui.theme.Nord.isDark
+        views.filter { (n, _) -> n !in owners && darkOf[n] != dark }.forEach { (n, v) ->
+            views.remove(n)
+            canGoBack.remove(n)
+            v.destroy()
         }
     }
 

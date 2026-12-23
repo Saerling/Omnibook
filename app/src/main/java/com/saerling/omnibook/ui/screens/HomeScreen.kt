@@ -78,7 +78,7 @@ import com.saerling.omnibook.ui.loadingMore
 
 /** Inicio: todas las redes mezcladas en un solo feed. */
 @Composable
-fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
+fun HomeScreen(state: AppState, actions: Actions, nav: Nav, covered: Boolean = false) {
     val visible = state.visible()
     var feedSel by rememberSaveable { mutableStateOf("all") }
     var off by rememberSaveable { mutableStateOf(listOf<String>()) }
@@ -100,7 +100,7 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
     var headerPx by remember { mutableIntStateOf(0) }
     val headerDp = with(LocalDensity.current) { headerPx.toDp() }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    ReadOnScreen(listState) { actions.markRead(it) }
+    ReadOnScreen(listState, enabled = !covered) { actions.markRead(it) }
     EndReached(listState, sources to filter) { actions.loadMore(null, null) }
 
     Box(Modifier.fillMaxSize()) {

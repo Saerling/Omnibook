@@ -218,6 +218,7 @@ fun VideosScreen(state: AppState, actions: Actions, nav: Nav, startId: String?) 
                         onEnded = {
                             if (active && autoNext) scope.launch { pager.animateScrollToPage((pager.currentPage + 1).coerceAtMost(list.lastIndex)) }
                         },
+                        onPaused = { if (active) playing = false },
                         onProgress = { f, label ->
                             if (active) {
                                 progress = f
@@ -522,6 +523,7 @@ private fun VideoPage(
     onDoubleTap: () -> Unit,
     onBoost: (Boolean) -> Unit,
     onEnded: () -> Unit,
+    onPaused: () -> Unit,
     onProgress: (Float, String) -> Unit,
 ) {
     val v = p.video ?: return
@@ -552,7 +554,7 @@ private fun VideoPage(
         else Pic(v.cover, Modifier.fillMaxSize())
         val playlist = v.playlist
         if (playlist != null) {
-            HlsPlayer(playlist, playing, report, Modifier.fillMaxSize(), fit = fit, speed = speed, muted = muted, loop = loop, control = control, onEnded = onEnded)
+            HlsPlayer(playlist, playing, report, Modifier.fillMaxSize(), fit = fit, speed = speed, muted = muted, loop = loop, control = control, onEnded = onEnded, onPaused = onPaused)
         } else {
             // Sin archivo (solo pasa en las capturas de prueba): el avance se simula.
             val total = remember(p.id) { parseDuration(v.duration) }
@@ -570,6 +572,8 @@ private fun VideoPage(
     }
 }
 
+private val VideoAudio = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
+
 /** Reproductor real (HLS o MP4) con velocidad, silencio, repetir y ajuste a pantalla. */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -584,6 +588,7 @@ private fun HlsPlayer(
     loop: Boolean = true,
     control: VideoControl? = null,
     onEnded: () -> Unit = {},
+    onPaused: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val report by rememberUpdatedState(onProgress)
@@ -602,7 +607,7 @@ private fun HlsPlayer(
             .setDefaultRequestProperties(headers)
         ExoPlayer.Builder(context)
             // Respeta la música y las llamadas, y no descarga más de unos segundos por delante.
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), !muted)
+            .setAudioAttributes(VideoAudio, !muted)
             .setHandleAudioBecomingNoisy(true)
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(8_000, 20_000, 1_000, 2_000).build())
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http))).build().apply {
@@ -617,7 +622,29 @@ private fun HlsPlayer(
     LifecycleEventEffect(Lifecycle.Event.ON_START) { front = true }
     LaunchedEffect(player, playing, front) { player.playWhenReady = playing && front }
     LaunchedEffect(player, speed) { player.setPlaybackSpeed(speed) }
-    LaunchedEffect(player, muted) { player.volume = if (muted) 0f else 1f }
+    LaunchedEffect(player, muted) {
+        // En silencio no se le quita el sonido a la música que ya venías oyendo.
+        player.setAudioAttributes(VideoAudio, !muted)
+        player.volume = if (muted) 0f else 1f
+    }
+    val paused by rememberUpdatedState(onPaused)
+    fun tell() {
+        val d = player.duration
+        if (d > 0) report(player.currentPosition.toFloat() / d, "${clock(player.currentPosition / 1000f)} / ${clock(d / 1000f)}")
+    }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            /** Otra app tomó el sonido o se desconectaron los audífonos: la pantalla también queda en pausa. */
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady && reason != Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) paused()
+            }
+
+            /** Adelantar en pausa también mueve la barra. */
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) = tell()
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
     LaunchedEffect(player, loop) { player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
     DisposableEffect(player, control) {
         control?.player = player
@@ -627,8 +654,7 @@ private fun HlsPlayer(
     LaunchedEffect(player, playing, front) {
         var endedOnce = false
         while (playing && front) {
-            val d = player.duration
-            if (d > 0) report(player.currentPosition.toFloat() / d, "${clock(player.currentPosition / 1000f)} / ${clock(d / 1000f)}")
+            tell()
             if (player.playbackState == Player.STATE_ENDED) {
                 if (!endedOnce) ended()
                 endedOnce = true

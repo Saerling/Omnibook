@@ -64,6 +64,7 @@ class SettingsStore(private val context: Context) {
             affinity = p[AFFINITY]?.let { readMap(it) } ?: emptyMap(),
             theme = p[THEME]?.let { t -> ThemeMode.entries.firstOrNull { it.name == t } } ?: d.theme,
             seenAt = p[SEEN]?.let { readTimes(it) } ?: emptyMap(),
+            readIds = p[READ] ?: emptySet(),
             glass = p[GLASS]?.let { g -> GlassLevel.entries.firstOrNull { it.name == g } } ?: d.glass,
         )
     }
@@ -79,6 +80,7 @@ class SettingsStore(private val context: Context) {
         p[HIDE_REPOSTS] = s.hideReposts
         p[BLUR] = s.blurSensitive
         if (s.seenAt != old.seenAt) p[SEEN] = buildJsonObject { s.seenAt.forEach { (n, t) -> put(n.mono, t) } }.toString()
+        if (s.readIds != old.readIds) p[READ] = s.readIds
         if (s.customFeeds != old.customFeeds) p[FEEDS] = buildJsonArray {
             s.customFeeds.forEach { f ->
                 addJsonObject {
@@ -172,6 +174,7 @@ class SettingsStore(private val context: Context) {
     }.getOrNull()
 
     private companion object {
+        val READ = stringSetPreferencesKey("vistos")
         val SEEN = stringPreferencesKey("vistos_hasta")
         val OFF = stringSetPreferencesKey("off")
         val ORDER = stringPreferencesKey("orden")

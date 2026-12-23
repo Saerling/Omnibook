@@ -151,7 +151,10 @@ fun AppContent(
                     web.sleep()
                     latestActions.leaveApp()
                 }
-                Lifecycle.Event.ON_START -> web.wake()
+                Lifecycle.Event.ON_START -> {
+                    web.wake()
+                    latestActions.enterApp()
+                }
                 Lifecycle.Event.ON_RESUME -> {
                     web.resumeVisible()
                     latestActions.checkWebSessions()
@@ -162,6 +165,7 @@ fun AppContent(
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
+    LaunchedEffect(state.settings.theme) { web.themeChanged() }
     LaunchedEffect(state.settings.desktopWeb) { web.setDesktop(state.settings.desktopWeb) }
     LaunchedEffect(state.youtubeConsent) {
         val pending = state.youtubeConsent ?: return@LaunchedEffect
@@ -300,12 +304,14 @@ fun AppContent(
     val nord = state.settings.theme == com.saerling.omnibook.data.ThemeMode.NORD
     remember(dark, nord) { Nord.apply(dark, nord) }
     val hostView = androidx.compose.ui.platform.LocalView.current
+    // Sobre la luz de la portada, la hora y la batería van oscuras.
+    val lightBars = !dark || cover
     androidx.compose.runtime.SideEffect {
         val activity = hostView.context.findActivity()
         if (activity != null) {
             androidx.core.view.WindowCompat.getInsetsController(activity.window, hostView).apply {
-                isAppearanceLightStatusBars = !dark || cover
-                isAppearanceLightNavigationBars = !dark || cover
+                isAppearanceLightStatusBars = lightBars
+                isAppearanceLightNavigationBars = lightBars
             }
         }
     }
@@ -331,7 +337,7 @@ fun AppContent(
             modifier = Modifier.fillMaxSize(),
         ) { t ->
             when (t) {
-                Tab.HOME -> if (wide) ColumnsScreen(state, actions, nav) else HomeScreen(state, actions, nav)
+                Tab.HOME -> if (wide) ColumnsScreen(state, actions, nav, covered = cover) else HomeScreen(state, actions, nav, covered = cover)
                 Tab.NETWORKS -> NetworksScreen(state, actions, nav, netSel, webMode, { webMode = it }) {
                     netSel = it
                     webMode = false
@@ -469,6 +475,7 @@ private fun AppState.coverText(): CoverText {
     val nets = visible().size
     val unread = totalUnread()
     return when {
+        !ready -> CoverText("Hola", "abriendo tus redes", false)
         nets == 0 -> CoverText("¿Qué hay de nuevo?", "conecta tu primera red y míralo aquí", false)
         unread > 0 -> CoverText("$unread", "sin leer, en $nets ${if (nets == 1) "red" else "redes"}", false)
         loading -> CoverText("Hola", "buscando qué hay de nuevo", false)

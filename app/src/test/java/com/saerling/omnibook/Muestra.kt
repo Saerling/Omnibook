@@ -142,6 +142,7 @@ object Muestra {
         )
         val found = (bsPosts + ytPosts).filter { Mixer.matchesKeywords(it, listOf("navegador")) }
         return AppState(
+            ready = true,
             settings = MixSettings(recents = listOf("tema nord", "jetpack compose", "plumas fuente")),
             account = BskyAccount("did:plc:muestra", "tu.bsky.social", "Tú", null),
             youtube = YouTubeAccount("UCmuestra", "Tu canal", null),

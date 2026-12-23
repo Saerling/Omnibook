@@ -112,7 +112,7 @@ class CapturasTest {
 
     @Test fun guardados() = conHilo().let { s -> capturar("13-guardados") { AppContent(s, NoActions, startPage = Page.Saved) } }
 
-    @Test fun bienvenida() = capturar("01b-bienvenida") { AppContent(AppState(), NoActions) }
+    @Test fun bienvenida() = capturar("01b-bienvenida") { AppContent(AppState(ready = true), NoActions) }
 
     @Test fun redes() = capturar("02-redes") { AppContent(state, NoActions, startTab = Tab.NETWORKS) }
 

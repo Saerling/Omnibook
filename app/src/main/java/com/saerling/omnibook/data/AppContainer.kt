@@ -1,5 +1,8 @@
 package com.saerling.omnibook.data
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import android.content.Context
 import com.saerling.omnibook.data.bluesky.BlueskyClient
 import com.saerling.omnibook.data.bluesky.BlueskySource
@@ -26,8 +29,12 @@ class AppContainer(context: Context) {
     val youtubeSource = YouTubeSource(youtube)
     val updater = Updater(app)
     val feedCache = FeedCache(app)
+    val webReads = WebReads(app)
+
+    /** Lo que tiene que terminar aunque la pantalla se cierre (guardar ajustes). */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val harvester = Harvester(app)
-    val webSources: Map<Network, WebFeedSource> = Network.webs.associateWith { WebFeedSource(it, harvester) }
+    val webSources: Map<Network, WebFeedSource> = Network.webs.associateWith { n -> WebFeedSource(n, harvester) { webReads.mark(n) } }
 
     /** Webs con sesión (o TikTok, que muestra «Para ti» sin cuenta). Lo actualiza el ViewModel. */
     @Volatile
@@ -64,5 +71,16 @@ class AppContainer(context: Context) {
                 }
             }
         }.awaitAll()
+    }
+}
+
+/** Cuándo se leyó por última vez cada web: abrir la app otra vez enseguida no las vuelve a cargar. */
+class WebReads(context: Context) {
+    private val prefs by lazy { context.getSharedPreferences("lecturas", Context.MODE_PRIVATE) }
+    fun mark(n: Network) = prefs.edit().putLong(n.mono, System.currentTimeMillis()).apply()
+    fun recent(n: Network): Boolean = System.currentTimeMillis() - prefs.getLong(n.mono, 0L) in 0..FRESH_MS
+
+    private companion object {
+        const val FRESH_MS = 10 * 60_000L
     }
 }
