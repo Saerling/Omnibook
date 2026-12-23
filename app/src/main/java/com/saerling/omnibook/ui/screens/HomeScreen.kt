@@ -100,6 +100,7 @@ fun HomeScreen(state: AppState, actions: Actions, nav: Nav) {
     var headerPx by remember { mutableIntStateOf(0) }
     val headerDp = with(LocalDensity.current) { headerPx.toDp() }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    ReadOnScreen(listState) { actions.markRead(it) }
     EndReached(listState, sources to filter) { actions.loadMore(null, null) }
 
     Box(Modifier.fillMaxSize()) {

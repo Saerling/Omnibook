@@ -1,5 +1,11 @@
 package com.saerling.omnibook.ui.screens
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.exoplayer.DefaultLoadControl
 import com.saerling.omnibook.ui.components.Selector
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.graphicsLayer
@@ -320,7 +326,7 @@ fun VideosScreen(state: AppState, actions: Actions, nav: Nav, startId: String?) 
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Text(timeLabel, style = Ty.metaSmall.copy(color = Nord.Snow3), modifier = Modifier.padding(top = 8.dp))
+                    TimeText({ timeLabel }, style = Ty.metaSmall.copy(color = Nord.Snow3), modifier = Modifier.padding(top = 8.dp))
                 }
             }
 
@@ -338,7 +344,9 @@ fun VideosScreen(state: AppState, actions: Actions, nav: Nav, startId: String?) 
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(if (chrome) 4.dp else 2.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x40FFFFFF))) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).background(Nord.Frost))
+                        // El avance solo vuelve a dibujar esta raya, no toda la pantalla.
+                        val ink = Nord.Frost
+                        Box(Modifier.fillMaxSize().drawBehind { drawRect(ink, size = size.copy(width = size.width * progress.coerceIn(0f, 1f))) })
                     }
                 }
             }
@@ -354,6 +362,9 @@ fun VideosScreen(state: AppState, actions: Actions, nav: Nav, startId: String?) 
         }
     }
 }
+
+@Composable
+private fun TimeText(text: () -> String, style: androidx.compose.ui.text.TextStyle, modifier: Modifier) = Text(text(), style = style, modifier = modifier)
 
 /** El reproductor activo, para adelantar desde la barra. */
 class VideoControl {
@@ -589,13 +600,22 @@ private fun HlsPlayer(
             .setUserAgent(WebSession.DESKTOP_UA)
             .setAllowCrossProtocolRedirects(true)
             .setDefaultRequestProperties(headers)
-        ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http))).build().apply {
+        ExoPlayer.Builder(context)
+            // Respeta la música y las llamadas, y no descarga más de unos segundos por delante.
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), !muted)
+            .setHandleAudioBecomingNoisy(true)
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(8_000, 20_000, 1_000, 2_000).build())
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http))).build().apply {
             setMediaItem(MediaItem.fromUri(url))
             prepare()
         }
     }
     DisposableEffect(player) { onDispose { player.release() } }
-    LaunchedEffect(player, playing) { player.playWhenReady = playing }
+    // En segundo plano (o con la pantalla apagada) el video se detiene: antes seguía sonando y gastando.
+    var front by remember { mutableStateOf(true) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { front = false }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { front = true }
+    LaunchedEffect(player, playing, front) { player.playWhenReady = playing && front }
     LaunchedEffect(player, speed) { player.setPlaybackSpeed(speed) }
     LaunchedEffect(player, muted) { player.volume = if (muted) 0f else 1f }
     LaunchedEffect(player, loop) { player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
@@ -603,9 +623,10 @@ private fun HlsPlayer(
         control?.player = player
         onDispose { if (control?.player === player) control.player = null }
     }
-    LaunchedEffect(player) {
+    // El avance se mira solo mientras corre.
+    LaunchedEffect(player, playing, front) {
         var endedOnce = false
-        while (true) {
+        while (playing && front) {
             val d = player.duration
             if (d > 0) report(player.currentPosition.toFloat() / d, "${clock(player.currentPosition / 1000f)} / ${clock(d / 1000f)}")
             if (player.playbackState == Player.STATE_ENDED) {
@@ -625,7 +646,10 @@ private fun HlsPlayer(
                 this.player = player
             }
         },
-        update = { it.resizeMode = if (fit) AspectRatioFrameLayout.RESIZE_MODE_FIT else AspectRatioFrameLayout.RESIZE_MODE_ZOOM },
+        update = {
+            it.keepScreenOn = playing
+            it.resizeMode = if (fit) AspectRatioFrameLayout.RESIZE_MODE_FIT else AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        },
         modifier = modifier,
     )
 }

@@ -1,5 +1,8 @@
 package com.saerling.omnibook.ui.screens
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.saerling.omnibook.ui.components.Refreshable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -142,11 +145,14 @@ fun ChatScreen(state: AppState, actions: Actions, with: Author, convoId: String?
     LaunchedEffect(with.did, convoId) { actions.openChat(with, convoId) }
     val chat = state.chat.takeIf { it.with?.did == with.did }
     // Mientras la conversación está en pantalla, lo nuevo llega solo (cada 5 segundos).
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(chat?.convoId) {
         if (chat?.convoId == null) return@LaunchedEffect
-        while (true) {
-            delay(5_000)
-            actions.refreshChat()
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(5_000)
+                actions.refreshChat()
+            }
         }
     }
     val list = rememberLazyListState()

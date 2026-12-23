@@ -1,5 +1,7 @@
 package com.saerling.omnibook.ui
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
@@ -70,7 +72,9 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             val first = c.settings.flow.first()
             _state.update { it.copy(settings = first) }
             if (c.bluesky.restore() != null) loadAccount()
-            updateWebSessions(load = false)
+            // Las cookies de las webs despiertan a Chromium: fuera del hilo de la pantalla, para abrir sin tirón.
+            val sessions = withContext(Dispatchers.IO) { Network.webs.filter { WebSession.usable(it) }.toSet() }
+            applyWebSessions(sessions, load = false)
             c.youtubeStore.key()?.let { c.youtube.apiKey = it }
             c.youtubeStore.load()?.let { yt ->
                 c.youtubeConnected = true
@@ -79,7 +83,9 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             val nets = _state.value.visible().toSet()
             val saved = cached.await().filterKeys { it in nets }
             if (saved.isNotEmpty()) _state.update { s -> s.copy(pools = saved + s.pools) }
-            refresh()
+            // Si el feed guardado es de hace un momento, las webs (lo más pesado) no se vuelven a leer solas.
+            val recent = c.feedCache.ageMs() < WEB_FRESH_MS
+            refresh(skip = if (recent) saved.filter { (n, l) -> n.isWeb && l.isNotEmpty() }.keys else emptySet())
             loadActivity()
             c.settings.flow.drop(1).collect { s -> _state.update { it.copy(settings = s) } }
         }
@@ -103,12 +109,18 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         }
     }
 
+    private var refreshJob: Job? = null
+
     /** Cada red se pinta apenas llega (las webs tardan unos segundos más que Bluesky y YouTube). */
-    override fun refresh() {
-        viewModelScope.launch {
+    override fun refresh() = refresh(skip = emptySet())
+
+    private fun refresh(skip: Set<Network>) {
+        // Una sola actualización a la vez: pedir otra reemplaza la que iba en camino.
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             val nets = _state.value.visible()
             _state.update { s -> s.copy(loading = true, pools = s.pools.filterKeys { it in nets }, errors = s.errors.filterKeys { it in nets }) }
-            nets.map { n ->
+            nets.filter { it !in skip }.map { n ->
                 launch { loadPool(n) }
             }.joinAll()
             _state.update { it.copy(loading = false) }
@@ -117,7 +129,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     }
 
     private suspend fun loadPool(n: Network) {
-        val r = runCatching { source(n).feed(null) }
+        val r = attempt { source(n).feed(null) }
         _state.update { s ->
             s.copy(
                 // Si llega vacío (o falla), se queda lo que ya había en pantalla.
@@ -140,10 +152,9 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     }
 
     /** Revisa en qué webs hay sesión (después de entrar o salir desde Redes) y carga las nuevas. */
-    override fun checkWebSessions() = updateWebSessions(load = true)
+    override fun checkWebSessions() = applyWebSessions(Network.webs.filter { WebSession.usable(it) }.toSet(), load = true)
 
-    private fun updateWebSessions(load: Boolean) {
-        val now = Network.webs.filter { WebSession.usable(it) }.toSet()
+    private fun applyWebSessions(now: Set<Network>, load: Boolean) {
         val before = _state.value.webSessions
         if (now == before) return
         c.webSessions = now
@@ -237,7 +248,22 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
     private fun source(n: Network) = c.source(n) ?: throw IllegalStateException("${n.label} no está conectada.")
 
     override fun markSeen(n: Network) {
-        _state.update { it.copy(seen = it.seen + n) }
+        markRead(_state.value.pools[n].orEmpty().map { it.id })
+    }
+
+    override fun markRead(ids: Collection<String>) {
+        if (_state.value.readIds.containsAll(ids)) return
+        _state.update { it.copy(readIds = it.readIds + ids) }
+    }
+
+    override fun leaveApp() {
+        val s = _state.value
+        // Solo cuenta lo que se vio: si no bajaste, lo que no pasó por la pantalla sigue sin leer.
+        val seen = s.pools.mapNotNull { (n, list) ->
+            val newest = list.filter { it.id in s.readIds }.maxOfOrNull { it.createdAt } ?: return@mapNotNull null
+            n to maxOf(newest, s.settings.seenAt[n] ?: 0L)
+        }.toMap()
+        if (seen.any { (n, t) -> s.settings.seenAt[n] != t }) settings { it.copy(seenAt = it.seenAt + seen) }
     }
 
     // ---------- Publicaciones ----------
@@ -256,6 +282,18 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         }
     }
 
+    /** Las reacciones van de una en una: si das y quitas rápido, el «quitar» espera a saber qué borrar. */
+    private val reactions = Mutex()
+
+    /** Como runCatching, pero si el trabajo se canceló no sigue como si nada. */
+    private suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
     override fun toggleLike(p: Post) {
         if (p.id.startsWith("ytc:")) {
             toast("YouTube no deja dar me gusta a comentarios desde otras apps.")
@@ -268,7 +306,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         val target = !p.liked
         updatePost(p.id) { it.copy(liked = target, likes = (it.likes + if (target) 1 else -1).coerceAtLeast(0)) }
         viewModelScope.launch {
-            runCatching { source(p.network).setLike(p, target) }
+            attempt { reactions.withLock { source(p.network).setLike(findPost(p.id) ?: p, target) } }
                 .onSuccess { np -> updatePost(p.id) { it.copy(likeUri = np.likeUri) } }
                 .onFailure { e ->
                     updatePost(p.id) { it.copy(liked = p.liked, likes = p.likes) }
@@ -289,7 +327,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
         val target = !p.reposted
         updatePost(p.id) { it.copy(reposted = target, reposts = (it.reposts + if (target) 1 else -1).coerceAtLeast(0)) }
         viewModelScope.launch {
-            runCatching { source(p.network).setRepost(p, target) }
+            attempt { reactions.withLock { source(p.network).setRepost(findPost(p.id) ?: p, target) } }
                 .onSuccess { np -> updatePost(p.id) { it.copy(repostUri = np.repostUri) } }
                 .onFailure { e ->
                     updatePost(p.id) { it.copy(reposted = p.reposted, reposts = p.reposts) }
@@ -435,7 +473,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             // Bluesky responde al vuelo; YouTube gasta cuota, así que espera a que dejes de escribir.
             val cheap = nets.filter { c.source(it)?.expensiveSearch == false }
             val pricey = nets - cheap.toSet()
-            val first = cheap.map { n -> async { runCatching { source(n).search(q) }.getOrNull() } }.awaitAll().filterNotNull()
+            val first = cheap.map { n -> async { attempt { source(n).search(q) }.getOrNull() } }.awaitAll().filterNotNull()
             publishSearch(first, done = pricey.isEmpty())
             if (pricey.isEmpty()) return@launch
             delay(850)
@@ -445,7 +483,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
             var firstError: Throwable? = null
             pricey.map { n ->
                 launch {
-                    val r = runCatching { source(n).search(q) }
+                    val r = attempt { source(n).search(q) }
                     r.getOrNull()?.let { got += it }
                     if (n == Network.YOUTUBE) r.exceptionOrNull()?.let { if (firstError == null) firstError = it }
                     left--
@@ -484,10 +522,17 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
 
     override fun loadActivity() {
         viewModelScope.launch {
+            if (_state.value.activityLoading) return@launch
             _state.update { it.copy(activityLoading = true) }
             val nets = _state.value.visible()
             val all = nets.map { n -> async { runCatching { source(n).activity() }.getOrNull().orEmpty() } }.awaitAll().flatten()
-            _state.update { it.copy(activity = Mixer.groupActivity(all), activityLoading = false) }
+            val grouped = Mixer.groupActivity(all)
+            _state.update { s ->
+                // Si llegó algo que antes no estaba, vuelve a haber novedades aunque ya hubieras marcado todo como leído.
+                val known = s.activity.mapTo(HashSet()) { it.id }
+                val more = grouped.any { it.isNew && it.id !in known }
+                s.copy(activity = grouped, activityLoading = false, activityRead = s.activityRead && !more)
+            }
         }
         // Los mensajes van junto con la actividad (así se ve cuántos hay sin leer).
         if (c.bluesky.session != null) loadInbox()
@@ -820,6 +865,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
                     toast = "Bluesky desconectada",
                 )
             }
+            saveFeedSoon()
             refresh()
             loadActivity()
         }
@@ -946,6 +992,7 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
                     toast = "YouTube desconectado",
                 )
             }
+            saveFeedSoon()
         }
     }
 
@@ -1095,5 +1142,8 @@ class OmnibookViewModel(app: Application) : AndroidViewModel(app), Actions {
 
     private companion object {
         const val HOME_MORE = "todo|"
+
+        /** Si el feed guardado tiene menos que esto, al abrir no se releen las webs. */
+        const val WEB_FRESH_MS = 10 * 60_000L
     }
 }

@@ -1,5 +1,8 @@
 package com.saerling.omnibook.ui.screens
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.saerling.omnibook.ui.components.Refreshable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -136,10 +139,13 @@ fun NetworksScreen(
             val web = LocalWebViews.current
             if (!connected) {
                 // Mientras entras, se revisa la sesión: apenas exista, aparece tu feed aquí y en Todo.
+                val lifecycle = LocalLifecycleOwner.current.lifecycle
                 LaunchedEffect(selected) {
-                    while (true) {
-                        delay(2000)
-                        actions.checkWebSessions()
+                    lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                        while (true) {
+                            delay(2000)
+                            actions.checkWebSessions()
+                        }
                     }
                 }
                 Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp)) {
@@ -230,6 +236,7 @@ private fun NativeFeed(net: Network, state: AppState, actions: Actions, nav: Nav
     val posts = state.tabFeeds[key] ?: state.pools[net].orEmpty()
     val loadingTab = key in state.tabLoading
     val listState = remember(key) { androidx.compose.foundation.lazy.LazyListState() }
+    ReadOnScreen(listState) { actions.markRead(it) }
     EndReached(listState, key) { actions.loadMore(net, tabId) }
 
     Column(modifier.fillMaxWidth()) {

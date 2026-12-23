@@ -84,7 +84,8 @@ fun Signo(awake: Boolean, modifier: Modifier = Modifier, color: Color = Nord.Cov
 }
 
 private fun DrawScope.signo(whole: Float, eyes: Float, color: Color) {
-    val r = size.minDimension / 2f * 0.98f
+    // La burbuja apartada se sale un poco del círculo: se deja ese margen para no cortarla.
+    val r = size.minDimension / 2f / 1.12f
     val z = 0.47f * r
     val cut = (1f - whole).coerceIn(0f, 1f)
     for (i in 0..3) {
@@ -202,7 +203,7 @@ fun Portada(text: CoverText, auto: Boolean, onDone: () -> Unit) {
         Image(painterResource(R.drawable.portada_luz), null, Modifier.fillMaxSize().grain(), contentScale = ContentScale.FillBounds)
         val w = maxWidth
         val h = maxHeight
-        val side = minOf(w * 0.48f, h * 0.30f)
+        val side = minOf(w * 0.48f, h * 0.30f) * 1.12f
         Signo(text.awake, Modifier.align(Alignment.TopCenter).offset(y = h * 0.32f - side / 2).size(side))
         val long = text.big.length > 6
         val big = if (long) Ty.cover.copy(fontSize = 52.sp, lineHeight = 56.sp) else Ty.cover

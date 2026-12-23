@@ -1,5 +1,14 @@
 package com.saerling.omnibook.ui.components
 
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebViewClient
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import android.annotation.SuppressLint
 import android.graphics.Color
 import android.net.Uri
@@ -22,9 +31,29 @@ import com.saerling.omnibook.ui.web.LocalWebViews
 fun YouTubePlayer(videoId: String, modifier: Modifier = Modifier, loop: Boolean = false) {
     val web = LocalWebViews.current
     val origin = "https://" + LocalContext.current.packageName
+    var player by remember { mutableStateOf<WebView?>(null) }
+    var crashed by remember(videoId) { mutableStateOf(false) }
+    // Al salir de la app el video se calla (y YouTube así lo pide); al volver, sigue donde iba.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player?.onPause() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { player?.onResume() }
+    if (crashed) return
     AndroidView(
         factory = { ctx ->
             WebView(ctx).apply {
+                player = this
+                webViewClient = object : WebViewClient() {
+                    // «Ver en YouTube» y los demás enlaces se abren afuera; el reproductor no navega.
+                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                        if (!request.isForMainFrame) return false
+                        web?.onExternal?.invoke(request.url.toString())
+                        return true
+                    }
+
+                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail?): Boolean {
+                        crashed = true
+                        return true
+                    }
+                }
                 setBackgroundColor(Color.BLACK)
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
@@ -54,6 +83,9 @@ fun YouTubePlayer(videoId: String, modifier: Modifier = Modifier, loop: Boolean 
             }
         },
         modifier = modifier,
-        onRelease = { it.destroy() },
+        onRelease = {
+            player = null
+            it.destroy()
+        },
     )
 }

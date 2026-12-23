@@ -85,6 +85,7 @@ class Harvester(private val context: Context) {
         }
         var finished = false
         var landed = ""
+        var gone = false
         val view = withContext(Dispatchers.Main) {
             WebView(context.applicationContext).apply {
                 settings.javaScriptEnabled = true
@@ -120,6 +121,12 @@ class Harvester(private val context: Context) {
                         landed = url.orEmpty()
                         view.evaluateJavascript(SSR, null)
                     }
+
+                    /** Si a Android le falta memoria y cierra el proceso de la web, se pierde esta lectura y no la app. */
+                    override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                        gone = true
+                        return true
+                    }
                 }
                 // Tamaño de teléfono aunque no esté en pantalla: así la página carga y se desplaza.
                 val w = 1080
@@ -146,7 +153,7 @@ class Harvester(private val context: Context) {
                 if (found.size >= want && t > 3_000) break
                 // Ya llegó algo y la página dejó de traer más: no hace falta esperar al límite.
                 if (finished && found.isNotEmpty() && t - lastNew > 3_500 && scrolls >= 2) break
-                if (t > maxMs) break
+                if (t > maxMs || gone) break
                 if (finished && t - lastScroll > 2_500 && scrolls < maxScrolls) {
                     lastScroll = t
                     scrolls++
@@ -158,8 +165,10 @@ class Harvester(private val context: Context) {
             // También si la búsqueda se canceló (escribiste otra cosa): si no, el WebView quedaba vivo
             // cargando la web en segundo plano.
             withContext(NonCancellable + Dispatchers.Main) {
-                view.stopLoading()
-                view.removeJavascriptInterface("OmnibookBridge")
+                if (!gone) {
+                    view.stopLoading()
+                    view.removeJavascriptInterface("OmnibookBridge")
+                }
                 view.destroy()
             }
         }

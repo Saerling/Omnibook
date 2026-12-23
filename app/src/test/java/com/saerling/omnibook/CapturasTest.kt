@@ -49,6 +49,17 @@ class CapturasTest {
 
     private val state = Muestra.estado()
 
+    /** Con ventanas encima (menús), la foto es de toda la pantalla. */
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    @Test fun menu() {
+        rule.mainClock.autoAdvance = false
+        rule.setContent { OmnibookTheme { Box(Modifier.fillMaxSize().background(Nord.Bg)) { AppContent(state, NoActions) } } }
+        repeat(8) { rule.mainClock.advanceTimeBy(250) }
+        rule.onAllNodesWithContentDescription("Más opciones")[0].performClick()
+        repeat(8) { rule.mainClock.advanceTimeBy(250) }
+        com.github.takahirom.roborazzi.captureScreenRoboImage("build/capturas/01d-menu-publicacion.png")
+    }
+
     private fun capturar(nombre: String, accion: (() -> Unit)? = null, contenido: @Composable () -> Unit) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -79,8 +90,6 @@ class CapturasTest {
     @Test fun inicioNord() = capturar("01c-inicio-nord") {
         AppContent(state.copy(settings = state.settings.copy(theme = com.saerling.omnibook.data.ThemeMode.NORD)), NoActions)
     }
-
-    @Test fun menu() = capturar("01d-menu-publicacion", { rule.onAllNodesWithContentDescription("Más opciones")[0].performClick() }) { AppContent(state, NoActions) }
 
     /** La primera vez, sin ninguna cuenta conectada. */
     private fun conHilo(): AppState {

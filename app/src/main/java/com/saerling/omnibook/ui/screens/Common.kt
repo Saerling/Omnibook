@@ -1,5 +1,6 @@
 package com.saerling.omnibook.ui.screens
 
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
@@ -260,5 +261,20 @@ fun EndReached(list: androidx.compose.foundation.lazy.LazyListState, key: Any?, 
             val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
             info.totalItemsCount > 8 && last >= info.totalItemsCount - 6
         }.collect { near -> if (near) latest.value() }
+    }
+}
+
+/** Cuando la lista se queda quieta, lo que se ve cuenta como leído (así el número de arriba va bajando). */
+@Composable
+fun ReadOnScreen(list: androidx.compose.foundation.lazy.LazyListState, onRead: (List<String>) -> Unit) {
+    val latest = androidx.compose.runtime.rememberUpdatedState(onRead)
+    androidx.compose.runtime.LaunchedEffect(list) {
+        androidx.compose.runtime.snapshotFlow {
+            if (list.isScrollInProgress) null else list.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.filter { ':' in it }
+        }.collectLatest { ids ->
+            if (ids.isNullOrEmpty()) return@collectLatest
+            kotlinx.coroutines.delay(700)
+            latest.value(ids)
+        }
     }
 }

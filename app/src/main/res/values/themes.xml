@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Omnibook" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.Omnibook" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/luz</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
+    <!-- Las webs preguntan si el tema es claro u oscuro: siguen el que elegiste en Mezcla. -->
+    <style name="Web" />
+    <style name="Web.Claro" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Web.Oscuro" parent="android:Theme.Material.NoActionBar" />
 </resources>

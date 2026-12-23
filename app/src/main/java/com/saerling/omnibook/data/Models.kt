@@ -254,6 +254,8 @@ data class MixSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     /** Cuánto se nota el cristal líquido de las barras y botones flotantes. */
     val glass: GlassLevel = GlassLevel.NORMAL,
+    /** Por red, la fecha de lo más nuevo que ya habías visto al cerrar la app: lo posterior está sin leer. */
+    val seenAt: Map<Network, Long> = emptyMap(),
 )
 
 enum class ThemeMode(val label: String) { SYSTEM("Sistema"), LIGHT("Claro"), DARK("Negro"), NORD("Nord") }

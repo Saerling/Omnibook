@@ -1,5 +1,8 @@
 package com.saerling.omnibook.data
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import android.content.Context
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
@@ -31,10 +34,14 @@ private val Context.youtube by preferencesDataStore(name = "youtube")
 
 /** Guarda la mezcla, los filtros y lo que el usuario abre (para el orden «lo que más abres»). */
 class SettingsStore(private val context: Context) {
-    val flow: Flow<MixSettings> = context.ajustes.data.map { decode(it) }
+    // Leer los guardados (JSON) no pasa por el hilo de la pantalla, y si nada cambió no se avisa.
+    val flow: Flow<MixSettings> = context.ajustes.data.map { decode(it) }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     suspend fun update(f: (MixSettings) -> MixSettings) {
-        context.ajustes.edit { p -> encode(f(decode(p)), p) }
+        context.ajustes.edit { p ->
+            val old = decode(p)
+            encode(old, f(old), p)
+        }
     }
 
     private fun decode(p: Preferences): MixSettings {
@@ -56,11 +63,13 @@ class SettingsStore(private val context: Context) {
             collections = p[COLLECTIONS]?.let { readList(it) } ?: d.collections,
             affinity = p[AFFINITY]?.let { readMap(it) } ?: emptyMap(),
             theme = p[THEME]?.let { t -> ThemeMode.entries.firstOrNull { it.name == t } } ?: d.theme,
+            seenAt = p[SEEN]?.let { readTimes(it) } ?: emptyMap(),
             glass = p[GLASS]?.let { g -> GlassLevel.entries.firstOrNull { it.name == g } } ?: d.glass,
         )
     }
 
-    private fun encode(s: MixSettings, p: MutablePreferences) {
+    /** Solo escribe lo que cambió: abrir una publicación ya no vuelve a armar el JSON de todos tus guardados. */
+    private fun encode(old: MixSettings, s: MixSettings, p: MutablePreferences) {
         Network.entries.forEach { p[intPreferencesKey("w2_${it.mono}")] = s.weights[it] ?: it.defaultWeight }
         p[OFF] = Network.entries.filter { it !in s.enabled }.map { it.mono }.toSet()
         p[ORDER] = s.order.name
@@ -69,7 +78,8 @@ class SettingsStore(private val context: Context) {
         p[DEDUPE] = s.dedupe
         p[HIDE_REPOSTS] = s.hideReposts
         p[BLUR] = s.blurSensitive
-        p[FEEDS] = buildJsonArray {
+        if (s.seenAt != old.seenAt) p[SEEN] = buildJsonObject { s.seenAt.forEach { (n, t) -> put(n.mono, t) } }.toString()
+        if (s.customFeeds != old.customFeeds) p[FEEDS] = buildJsonArray {
             s.customFeeds.forEach { f ->
                 addJsonObject {
                     put("id", f.id)
@@ -78,11 +88,11 @@ class SettingsStore(private val context: Context) {
                 }
             }
         }.toString()
-        p[RECENTS] = buildJsonArray { s.recents.forEach { add(it) } }.toString()
+        if (s.recents != old.recents) p[RECENTS] = buildJsonArray { s.recents.forEach { add(it) } }.toString()
         p[HIDDEN] = s.hiddenColumns.map { it.mono }.toSet()
         p[DESKTOP] = s.desktopWeb.map { it.mono }.toSet()
-        p[SAVED] = s.saved
-        p[SAVED_ITEMS] = buildJsonArray {
+        if (s.saved != old.saved) p[SAVED] = s.saved
+        if (s.savedItems != old.savedItems) p[SAVED_ITEMS] = buildJsonArray {
             s.savedItems.forEach { i ->
                 val q = i.post
                 addJsonObject {
@@ -97,8 +107,8 @@ class SettingsStore(private val context: Context) {
                 }
             }
         }.toString()
-        p[COLLECTIONS] = buildJsonArray { s.collections.forEach { add(it) } }.toString()
-        p[AFFINITY] = buildJsonObject { s.affinity.forEach { (k, v) -> put(k, v) } }.toString()
+        if (s.collections != old.collections) p[COLLECTIONS] = buildJsonArray { s.collections.forEach { add(it) } }.toString()
+        if (s.affinity != old.affinity) p[AFFINITY] = buildJsonObject { s.affinity.forEach { (k, v) -> put(k, v) } }.toString()
     }
 
     private fun coverOf(q: Post): String? = when (val m = q.media) {
@@ -154,7 +164,15 @@ class SettingsStore(private val context: Context) {
         Json.parseToJsonElement(s).jsonObject.mapValues { (it.value as? JsonPrimitive)?.intOrNull ?: 0 }
     }.getOrNull()
 
+    private fun readTimes(s: String): Map<Network, Long>? = runCatching {
+        Json.parseToJsonElement(s).jsonObject.mapNotNull { (k, v) ->
+            val n = Network.fromMono(k) ?: return@mapNotNull null
+            n to ((v as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: return@mapNotNull null)
+        }.toMap()
+    }.getOrNull()
+
     private companion object {
+        val SEEN = stringPreferencesKey("vistos_hasta")
         val OFF = stringSetPreferencesKey("off")
         val ORDER = stringPreferencesKey("orden")
         val THEME = stringPreferencesKey("tema")

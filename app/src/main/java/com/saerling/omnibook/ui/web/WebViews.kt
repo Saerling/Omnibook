@@ -1,5 +1,7 @@
 package com.saerling.omnibook.ui.web
 
+import android.view.ContextThemeWrapper
+import com.saerling.omnibook.R
 import androidx.compose.ui.graphics.toArgb
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
@@ -220,7 +222,7 @@ class WebViews(private val context: Context) {
     private fun userAgent(n: Network): String? = if (n in desktop) DESKTOP_UA else mobileUa
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun create(n: Network): WebView = WebView(context).apply {
+    private fun create(n: Network): WebView = WebView(ContextThemeWrapper(context, if (com.saerling.omnibook.ui.theme.Nord.isDark) R.style.Web_Oscuro else R.style.Web_Claro)).apply {
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setBackgroundColor(com.saerling.omnibook.ui.theme.Nord.Bg.toArgb())
         settings.javaScriptEnabled = true

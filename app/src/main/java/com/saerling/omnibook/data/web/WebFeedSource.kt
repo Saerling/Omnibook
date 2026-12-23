@@ -29,6 +29,10 @@ class WebFeedSource(override val network: Network, private val harvester: Harves
     @Volatile
     private var cacheAt = 0L
 
+    /** Cuándo se pidió «más» y no llegó nada nuevo. */
+    @Volatile
+    private var dryAt = 0L
+
     private val home: String = when (network) {
         Network.TIKTOK -> "https://www.tiktok.com/foryou"
         Network.INSTAGRAM -> "https://www.instagram.com/"
@@ -55,6 +59,7 @@ class WebFeedSource(override val network: Network, private val harvester: Harves
         if (posts.isEmpty()) return cache
         cache = posts
         cacheAt = System.currentTimeMillis()
+        dryAt = 0L
         return posts
     }
 
@@ -62,10 +67,12 @@ class WebFeedSource(override val network: Network, private val harvester: Harves
     override suspend fun more(tabId: String?): List<Post> {
         val have = cache
         if (have.isEmpty()) return emptyList()
+        // Si hace poco se bajó hasta el fondo y no había nada más, no se abre la web otra vez para nada.
+        if (System.currentTimeMillis() - dryAt < DRY_MS) return emptyList()
         val got = harvester.harvest(network, home, want = have.size + 30, maxMs = 30_000, maxScrolls = 14)
         val known = have.mapTo(HashSet()) { it.id }
         val fresh = got.filter { it.id !in known }
-        if (fresh.isNotEmpty()) cache = have + fresh
+        if (fresh.isNotEmpty()) cache = have + fresh else dryAt = System.currentTimeMillis()
         return fresh
     }
 
@@ -146,5 +153,6 @@ class WebFeedSource(override val network: Network, private val harvester: Harves
     companion object {
         const val HOME = "home"
         private const val CACHE_MS = 5 * 60_000L
+        private const val DRY_MS = 3 * 60_000L
     }
 }

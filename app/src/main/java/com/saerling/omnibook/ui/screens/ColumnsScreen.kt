@@ -82,7 +82,7 @@ fun ColumnsScreen(state: AppState, actions: Actions, nav: Nav) {
         Mixer.mix(state.pools, s, visible.toSet(), FeedFilter.All, System.currentTimeMillis())
     }
 
-    Column(Modifier.fillMaxSize().background(Nord.Ink).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Nord.Bg).statusBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -105,9 +105,9 @@ fun ColumnsScreen(state: AppState, actions: Actions, nav: Nav) {
                     },
                     placeholder = "Buscar en todas tus redes",
                     modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth(),
-                    height = 46.dp,
-                    radius = 15.dp,
-                    background = Nord.Bg,
+                    height = 48.dp,
+                    radius = 24.dp,
+                    background = Nord.Surface,
                     border = Nord.Line,
                 )
             }
@@ -121,12 +121,12 @@ fun ColumnsScreen(state: AppState, actions: Actions, nav: Nav) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(
-                        Modifier.clip(RoundedCornerShape(15.dp)).background(Nord.Frost).padding(horizontal = 16.dp, vertical = 9.dp),
+                        Modifier.clip(RoundedCornerShape(24.dp)).background(Nord.Snow).padding(horizontal = 18.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        Icon(Ic.Pencil, null, tint = Nord.Ink, modifier = Modifier.size(16.dp))
-                        Text("Publicar", style = Ty.label.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Nord.Ink))
+                        Icon(Ic.Pencil, null, tint = Nord.Bg, modifier = Modifier.size(16.dp))
+                        Text("Publicar", style = Ty.label.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Nord.Bg))
                     }
                 }
                 AccountButton(state) { nav.openMix() }

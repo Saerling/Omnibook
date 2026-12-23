@@ -28,6 +28,9 @@ class FeedCache(context: Context) {
         runCatching { if (file.exists()) decode(file.readText()) else emptyMap() }.getOrDefault(emptyMap())
     }
 
+    /** Hace cuánto se guardó (muchísimo, si no hay nada). */
+    fun ageMs(): Long = if (file.exists()) System.currentTimeMillis() - file.lastModified() else Long.MAX_VALUE
+
     suspend fun save(pools: Map<Network, List<Post>>) = withContext(Dispatchers.IO) {
         runCatching {
             val tmp = File(file.path + ".tmp")

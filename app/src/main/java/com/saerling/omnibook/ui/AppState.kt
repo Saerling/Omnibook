@@ -78,7 +78,8 @@ data class AppState(
     val pools: Map<Network, List<Post>> = emptyMap(),
     val loading: Boolean = false,
     val errors: Map<Network, String> = emptyMap(),
-    val seen: Set<Network> = emptySet(),
+    /** Publicaciones que ya pasaron por la pantalla en esta sesión. */
+    val readIds: Set<String> = emptySet(),
     val tabs: Map<Network, List<FeedTab>> = emptyMap(),
     val tabFeeds: Map<String, List<Post>> = emptyMap(),
     val tabLoading: Set<String> = emptySet(),
@@ -101,7 +102,15 @@ data class AppState(
     val webSessions: Set<Network> = emptySet(),
     /** Publicación o perfil para abrir en la web de su red, dentro de la app. */
     val webOpen: Pair<Network, String>? = null,
-)
+) {
+    /** Sin leer por red: lo que llegó después de tu última visita y todavía no has visto. */
+    internal val fresh: Map<Network, Int> by lazy(LazyThreadSafetyMode.NONE) {
+        pools.mapValues { (n, list) ->
+            val since = settings.seenAt[n] ?: 0L
+            list.count { it.createdAt > since && it.id !in readIds }
+        }
+    }
+}
 
 /** Bluesky o YouTube con cuenta conectada; Threads, Instagram, X y TikTok con su sesión web. */
 fun AppState.isConnected(n: Network): Boolean = when (n) {
@@ -112,7 +121,7 @@ fun AppState.isConnected(n: Network): Boolean = when (n) {
 
 /** Las redes que aportan publicaciones a Omnibook (feed mezclado, búsqueda, actividad). */
 fun AppState.visible(): List<Network> = Network.entries.filter { isConnected(it) }
-fun AppState.unread(n: Network): Int = if (n in seen || !isConnected(n)) 0 else (pools[n]?.size ?: 0).coerceAtMost(99)
+fun AppState.unread(n: Network): Int = if (!isConnected(n)) 0 else (fresh[n] ?: 0).coerceAtMost(99)
 fun AppState.totalUnread(): Int = visible().sumOf { unread(it) }
 fun AppState.hasNewActivity(): Boolean = !activityRead && activity.any { it.isNew }
 fun AppState.isSaved(p: Post): Boolean = p.id in settings.saved
@@ -187,6 +196,10 @@ interface Actions {
     /** Al llegar al final de una lista: trae lo anterior. [n] null es el feed de Inicio (todas las redes). */
     fun loadMore(n: Network?, tabId: String?) {}
     fun markSeen(n: Network) {}
+    /** Estas publicaciones ya se vieron en la pantalla. */
+    fun markRead(ids: Collection<String>) {}
+    /** Al salir de la app: lo que hay hasta ahora cuenta como visto la próxima vez. */
+    fun leaveApp() {}
     fun toggleLike(p: Post) {}
     fun toggleRepost(p: Post) {}
     fun toggleSave(p: Post) {}

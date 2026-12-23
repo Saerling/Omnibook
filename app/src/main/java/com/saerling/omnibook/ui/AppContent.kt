@@ -147,7 +147,10 @@ fun AppContent(
         val observer = LifecycleEventObserver { _, e ->
             when (e) {
                 Lifecycle.Event.ON_PAUSE -> web.pauseAll()
-                Lifecycle.Event.ON_STOP -> web.sleep()
+                Lifecycle.Event.ON_STOP -> {
+                    web.sleep()
+                    latestActions.leaveApp()
+                }
                 Lifecycle.Event.ON_START -> web.wake()
                 Lifecycle.Event.ON_RESUME -> {
                     web.resumeVisible()
