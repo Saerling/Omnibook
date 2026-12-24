@@ -9,6 +9,9 @@ import android.view.ViewTreeObserver
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
@@ -56,7 +59,7 @@ import com.saerling.omnibook.ui.theme.Nord
  */
 @Stable
 class Backdrop {
-    internal var layer: GraphicsLayer? = null
+    internal var layer by mutableStateOf<GraphicsLayer?>(null)
     internal var origin: Offset = Offset.Zero
     internal var clock: GlassClock? = null
 }
@@ -97,6 +100,11 @@ internal class GlassClock(private val view: View) {
 
     private fun advance() {
         own = true
+        tick++
+    }
+
+    /** Mientras algo se desplaza, el cristal lo sigue en todos los cuadros. */
+    fun moved() {
         tick++
     }
 
@@ -152,7 +160,16 @@ fun Modifier.backdropSource(backdrop: Backdrop, enabled: Boolean = true): Modifi
         if (on) clock.start()
         onDispose { if (on) clock.stop() }
     }
+    val scroll = remember(clock) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (consumed != Offset.Zero) clock.moved()
+                return Offset.Zero
+            }
+        }
+    }
     return this
+        .nestedScroll(scroll)
         .onGloballyPositioned { backdrop.origin = it.positionInRoot() }
         // En su propia capa: que el cristal se vuelva a dibujar no obliga a dibujar todo lo de atrás.
         .graphicsLayer()
