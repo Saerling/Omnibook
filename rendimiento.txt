@@ -1,0 +1,3 @@
+Unir repetidos (600 publicaciones): antes 336 ms, ahora 7 ms
+Feed guardado: 360 publicaciones, 82 KB, escribir 2 ms, leer 2 ms
+Mezcla completa (600 publicaciones): 11 ms
