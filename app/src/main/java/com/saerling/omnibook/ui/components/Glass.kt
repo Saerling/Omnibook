@@ -4,7 +4,12 @@ import android.graphics.BlurMaskFilter
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -12,7 +17,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -54,8 +58,65 @@ import com.saerling.omnibook.ui.theme.Nord
 class Backdrop {
     internal var layer: GraphicsLayer? = null
     internal var origin: Offset = Offset.Zero
-    internal var tick by mutableIntStateOf(0)
+    internal var clock: GlassClock? = null
 }
+
+/**
+ * Le avisa a los cristales de una ventana que lo de atrás cambió. La ventana solo dibuja cuando algo
+ * cambia; el cuadro que provoca el propio cristal no cuenta. Así, con la pantalla quieta no se dibuja
+ * nada (antes cada cuadro pedía el siguiente y el celular dibujaba sin parar).
+ */
+internal class GlassClock(private val view: View) {
+    var tick by mutableIntStateOf(0)
+        private set
+    private var users = 0
+    private var own = false
+    private var last = false
+
+    private val settle = Runnable {
+        last = true
+        advance()
+    }
+
+    private val listener = ViewTreeObserver.OnPreDrawListener {
+        when {
+            !own -> {
+                view.removeCallbacks(settle)
+                last = false
+                advance()
+            }
+            // Un repaso al terminar, por si lo último cambió justo en el cuadro que no se contó.
+            !last -> {
+                own = false
+                view.postDelayed(settle, 120)
+            }
+            else -> own = false
+        }
+        true
+    }
+
+    private fun advance() {
+        own = true
+        tick++
+    }
+
+    fun start() {
+        if (users++ == 0) view.viewTreeObserver.addOnPreDrawListener(listener)
+    }
+
+    fun stop() {
+        if (--users > 0) return
+        users = 0
+        own = false
+        view.removeCallbacks(settle)
+        view.viewTreeObserver.removeOnPreDrawListener(listener)
+    }
+}
+
+/** Un solo reloj por ventana: todos los cristales se actualizan en el mismo cuadro. */
+private val clocks = java.util.WeakHashMap<View, java.lang.ref.WeakReference<GlassClock>>()
+private fun clockOf(view: View): GlassClock =
+    clocks[view]?.get() ?: GlassClock(view).also { clocks[view] = java.lang.ref.WeakReference(it) }
 
 /** El fondo que ven los cristales de esta parte de la pantalla. */
 val LocalBackdrop = staticCompositionLocalOf<Backdrop?> { null }
@@ -84,14 +145,21 @@ fun Modifier.backdropSource(backdrop: Backdrop, enabled: Boolean = true): Modifi
     val layer = rememberGraphicsLayer()
     val on = enabled && realGlass && LocalGlass.current != GlassLevel.OFF
     backdrop.layer = if (on) layer else null
+    val view = LocalView.current
+    val clock = remember(view) { clockOf(view) }
+    backdrop.clock = clock
+    DisposableEffect(clock, on) {
+        if (on) clock.start()
+        onDispose { if (on) clock.stop() }
+    }
     return this
         .onGloballyPositioned { backdrop.origin = it.positionInRoot() }
+        // En su propia capa: que el cristal se vuelva a dibujar no obliga a dibujar todo lo de atrás.
+        .graphicsLayer()
         .drawWithContent {
             if (on) {
                 layer.record { this@drawWithContent.drawContent() }
                 drawLayer(layer)
-                // Avisa a los cristales que lo de atrás cambió (sin que esta capa se escuche a sí misma).
-                Snapshot.withoutReadObservation { backdrop.tick++ }
             } else {
                 drawContent()
             }
@@ -116,6 +184,7 @@ fun Modifier.liquidGlass(
     var pos by remember { mutableStateOf(Offset.Zero) }
     return this
         .onGloballyPositioned { pos = it.positionInRoot() }
+        .graphicsLayer()
         .drawWithCache {
             val r = minOf(radius.toPx(), size.minDimension / 2f)
             val path = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(r))) }
@@ -152,7 +221,7 @@ fun Modifier.liquidGlass(
                 }
                 val src = backdrop?.layer
                 if (effect != null && src != null && backdrop != null) {
-                    backdrop.tick
+                    backdrop.clock?.tick
                     val o = backdrop.origin - pos
                     layer.renderEffect = effect
                     layer.record { translate(o.x, o.y) { drawLayer(src) } }

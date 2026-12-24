@@ -24,7 +24,7 @@ jobs:
         with: { gradle-version: "8.14.3" }
       - name: Compilar las dos
         run: |
-          for v in antes ahora; do (cd $v && gradle :app:assembleRelease -PconEmulador --no-daemon -q && cp app/build/outputs/apk/release/app-release.apk ../$v.apk); done
+          for v in antes ahora; do (cd $v && GITHUB_RUN_NUMBER=9000 gradle :app:assembleRelease -PconEmulador --no-daemon -q && cp app/build/outputs/apk/release/app-release.apk ../$v.apk); done
       - name: Permitir KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -46,7 +46,7 @@ jobs:
         run: |
           [ -f medicion.csv ] && echo "::notice title=medicion::$(tail -n +2 medicion.csv | paste -sd ';' -)"
           for f in fallos-*.txt; do [ -s "$f" ] && echo "::notice title=$f::$(grep -c FATAL "$f") caídas: $(grep -A2 -m1 FATAL "$f" | tr '\n' ' ')"; done
-          for f in textos-*.txt; do [ -s "$f" ] && echo "::notice title=$f::$(head -c 600 "$f")"; done; true
+          for f in textos-*.txt hilos-*.txt; do [ -s "$f" ] && echo "::notice title=$f::$(head -c 600 "$f" | tr '\n' '|')"; done; true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: medicion, path: "medicion.csv\npantalla-*.png\nfallos-*.txt" }

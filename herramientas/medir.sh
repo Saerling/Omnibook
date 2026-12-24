@@ -38,7 +38,9 @@ mide() {
   sleep 40; local c1; c1=$(cpu); anota "$v" cpu_abrir_40s_cs "$c1"
   anota "$v" memoria_mb "$(pss)"
   # Quieta en pantalla durante un minuto.
-  sleep 20; c1=$(cpu); sleep 60; anota "$v" cpu_quieta_60s_cs $(( $(cpu) - c1 ))
+  sleep 20; adb shell dumpsys gfxinfo $P reset >/dev/null; c1=$(cpu); sleep 60; anota "$v" cpu_quieta_60s_cs $(( $(cpu) - c1 ))
+  anota "$v" cuadros_quieta_60s "$(adb shell dumpsys gfxinfo $P | tr -d '\r' | awk -F': ' '/Total frames rendered/{print $2;exit}')"
+  adb shell top -b -n1 -H -m 6 -o PID,%CPU,CMD | tail -6 | tr -s ' ' > "hilos-$v.txt"
   # En segundo plano durante un minuto.
   adb shell input keyevent KEYCODE_HOME; sleep 5; c1=$(cpu); sleep 60
   anota "$v" cpu_segundo_plano_60s_cs $(( $(cpu) - c1 ))
